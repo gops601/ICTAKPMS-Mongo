@@ -114,6 +114,8 @@ def report_batch(user, f):
         q = q.where(Batch.ou_id == f["ou_id"])
     if f.get("domain_id"):
         q = q.where(Batch.domain_id == f["domain_id"])
+    if f.get("kind") in ("project", "internship"):
+        q = q.where(Batch.kind == "internship") if f["kind"] == "internship" else q.where(Batch.kind != "internship")
     rows = []
     for b in db.session.scalars(q.order_by(Batch.code)):
         students = db.session.query(Student).filter_by(batch_id=b.id).count()
@@ -167,6 +169,8 @@ def report_student(user, f):
         batches = batches.where(Batch.ou_id == f["ou_id"])
     if f.get("domain_id"):
         batches = batches.where(Batch.domain_id == f["domain_id"])
+    if f.get("kind") in ("project", "internship"):
+        batches = batches.where(Batch.kind == "internship") if f["kind"] == "internship" else batches.where(Batch.kind != "internship")
     q = db.select(Student).where(Student.batch_id.in_(batches.with_only_columns(Batch.id)))
     if f.get("batch_id"):
         q = q.where(Student.batch_id == f["batch_id"])
@@ -183,7 +187,7 @@ def report_student(user, f):
             "name": s.user.name, "registration_no": s.registration_no, "email": s.user.email, "batch": s.batch.code,
             "project": p.title if p else "Not allocated", "stage": lifecycle.LABELS[p.stage] if p else "—",
             "mentor": ", ".join(x.user.name for x in mentors[p.id]) if p else "—",
-            "progress": m["progress"] if m else None, "srs": SRS_LABELS[srs_status_of(p.stage)] if p else "—",
+            "progress": m["progress"] if m else None, "srs": SRS_LABELS[srs_status_of(p.stage, lifecycle.srs_required(p))] if p else "—",
             "github": "Yes" if m and m["has_github"] else "No" if p else "—",
             "tasks_done_pct": _pct(m["tasks"]["completed"], m["tasks"]["total"]) if m else None,
             "reviews_submitted": f"{m['reviews_submitted']}/4" if m else "—", "score_pct": m["score_pct"] if m else None,
@@ -306,7 +310,7 @@ def _project_table(projects, metrics, mentors):
             "registration_nos": ", ".join(x.student.registration_no for x in p.members), "team_size": len(p.members),
             "mentor": ", ".join(x.user.name for x in mentors[p.id]) or "—", "stage": lifecycle.LABELS[p.stage],
             "start_date": p.start_date.isoformat() if p.start_date else None, "week1_due": week_one["due_date"],
-            "srs": SRS_LABELS[srs_status_of(p.stage)],
+            "srs": SRS_LABELS[srs_status_of(p.stage, lifecycle.srs_required(p))],
             "srs_submitted_on": first_srs[p.id].date().isoformat() if first_srs.get(p.id) else None,
             "srs_week1": WEEK_ONE_LABELS[week_one["srs"]["state"]],
             "github": repo.url if repo else "—",
@@ -334,12 +338,12 @@ def _project_table(projects, metrics, mentors):
 REPORTS = {
     "ou": ("OU-wise report", report_ou, {"admin"}, ["ou_id"]),
     "domain": ("Domain-wise report", report_domain, {"admin", "domain_lead"}, ["domain_id"]),
-    "batch": ("Batch-wise report", report_batch, {"admin", "domain_lead", "mentor"}, ["ou_id", "domain_id", "batch_id"]),
-    "project": ("Project-wise report", report_project, {"admin", "domain_lead"}, ["ou_id", "domain_id", "batch_id", "mentor_id", "stage"]),
-    "student": ("Student-wise report", report_student, {"admin", "domain_lead", "mentor"}, ["ou_id", "domain_id", "batch_id", "stage", "mentor_id"]),
+    "batch": ("Batch-wise report", report_batch, {"admin", "domain_lead", "mentor"}, ["ou_id", "domain_id", "kind", "batch_id"]),
+    "project": ("Project-wise report", report_project, {"admin", "domain_lead"}, ["ou_id", "domain_id", "kind", "batch_id", "mentor_id", "stage"]),
+    "student": ("Student-wise report", report_student, {"admin", "domain_lead", "mentor"}, ["ou_id", "domain_id", "kind", "batch_id", "stage", "mentor_id"]),
     "mentor": ("Mentor-wise report", report_mentor, {"admin", "domain_lead"}, ["ou_id", "domain_id", "batch_id"]),
-    "weekly-evaluations": ("Weekly evaluation report", report_weekly, {"admin", "domain_lead", "mentor"}, ["ou_id", "domain_id", "batch_id", "mentor_id", "week", "status"]),
-    "project-completion": ("Project completion report", report_completion, {"admin", "domain_lead", "mentor"}, ["ou_id", "domain_id", "batch_id", "mentor_id", "stage"]),
+    "weekly-evaluations": ("Weekly evaluation report", report_weekly, {"admin", "domain_lead", "mentor"}, ["ou_id", "domain_id", "kind", "batch_id", "mentor_id", "week", "status"]),
+    "project-completion": ("Project completion report", report_completion, {"admin", "domain_lead", "mentor"}, ["ou_id", "domain_id", "kind", "batch_id", "mentor_id", "stage"]),
 }
 
 
@@ -431,7 +435,7 @@ def batch_detailed(user, batch):
         row = {**base, "project": p.title, "problem_statement": f"{p.problem_statement.ps_code} – {p.problem_statement.title}",
                "team": f"Team of {len(p.members)}" if len(p.members) > 1 else "Individual",
                "mentor": ", ".join(x.user.name for x in mentors[p.id]) or "—", "stage": lifecycle.LABELS[p.stage],
-               "progress": m["progress"], "srs": SRS_LABELS[srs_status_of(p.stage)], "github": github.get(p.id) or "—",
+               "progress": m["progress"], "srs": SRS_LABELS[srs_status_of(p.stage, lifecycle.srs_required(p))], "github": github.get(p.id) or "—",
                "tasks": f"{m['tasks']['completed']}/{m['tasks']['total']}", "overall_score_pct": m["score_pct"],
                "final_signed_off": "Yes" if p.final_signed_off_by else "No", "final_remarks": p.final_remarks if p.final_signed_off_by else "",
                "delayed": "Yes" if m["is_delayed"] else "No", "delay_reasons": "; ".join(m["delay_reasons"]),

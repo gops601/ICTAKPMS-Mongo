@@ -86,7 +86,7 @@ export default function SrsPanel({ projectId }) {
         </div>
         <div className={`flex items-center gap-2 text-sm ${data.implementation_unlocked ? 'text-green-700' : 'text-slate-500'}`}>
           {data.implementation_unlocked ? <LockOpen className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-          {data.implementation_unlocked ? 'Implementation unlocked' : 'Implementation locked until the SRS is approved'}
+          {data.implementation_unlocked ? 'Implementation unlocked' : data.srs_required === false ? 'SRS is optional – implementation can start without it' : 'Implementation locked until the SRS is approved'}
         </div>
       </div>
 

@@ -38,7 +38,8 @@ def board_permissions(user, project):
     finished = project.stage == "completed"
     reason = None
     if not unlocked:
-        reason = "The Scrum board unlocks once your SRS is approved."
+        reason = ("The Scrum board unlocks once implementation starts." if not lifecycle.srs_required(project)
+                  else "The Scrum board unlocks once your SRS is approved.")
     elif finished:
         reason = "This project is completed; the board is read-only."
     role = user.role_name

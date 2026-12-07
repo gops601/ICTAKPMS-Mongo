@@ -9,6 +9,17 @@ import Spinner from '../../components/Spinner'
 import DataCollectionTable from '../../components/DataCollectionTable'
 import TeamPicker from '../../components/TeamPicker'
 import SourceToggle from '../../components/SourceToggle'
+import RichTextEditor from '../../components/RichTextEditor'
+
+// The same fields the Project Shelf form uses, typed straight into the page.
+const RICH = [
+  ['description', 'Project description'], ['problem_definition', 'Problem definition'],
+  ['objectives', 'Project objectives'], ['scope', 'Scope'], ['expected_outcomes', 'Expected outcomes'],
+  ['functional_requirements', 'Functional requirements'], ['non_functional_requirements', 'Non-functional requirements'],
+  ['suggested_technologies', 'Suggested technologies'], ['dataset_info', 'Dataset information'], ['required_skills', 'Required skills'],
+]
+const EMPTY_DETAILS = { difficulty: 'medium', estimated_duration: '', ...Object.fromEntries(RICH.map(([k]) => [k, ''])) }
+const stripTags = (html) => (html || '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()
 
 const TONE = { pending: 'orange', approved: 'green', rejected: 'red', withdrawn: 'grey' }
 
@@ -36,6 +47,8 @@ export default function MyProposal() {
   const [info, setInfo] = useState(null)
   const [form, setForm] = useState({ title: '', summary: '' })
   const [file, setFile] = useState(null)
+  const [details, setDetails] = useState(EMPTY_DETAILS)
+  const [resetKey, setResetKey] = useState(0)
   const [datasets, setDatasets] = useState([])
   const [docMode, setDocMode] = useState('file')
   const [docLink, setDocLink] = useState('')
@@ -65,7 +78,8 @@ export default function MyProposal() {
   const submit = async (e) => {
     e.preventDefault()
     const document_ = docMode === 'link' ? docLink.trim() : file
-    if (!document_) return setError(docMode === 'link' ? 'Paste the link to your detailed proposal document first.' : 'Choose the detailed proposal document first.')
+    const typed = RICH.some(([k]) => stripTags(details[k]))
+    if (!document_ && !stripTags(details.description)) return setError('Type the project description, or attach a document or link.')
     const allDatasets = [...datasets, ...links]
     if (allDatasets.length > 10) return setError('At most 10 datasets (files and links together).')
     if (allDatasets.length && !sheet) return setError('Upload the filled data collection sheet (Excel) that describes your datasets.')
@@ -73,7 +87,9 @@ export default function MyProposal() {
     setBusy(true); setError(''); setErrs({}); setDone(false)
     try {
       const members = mates?.me ? [{ student_id: mates.me, role: myRole }, ...team] : team
-      await proposalService.submit(form.title, form.summary, document_, allDatasets, subdomainId || null, sheet, mode, members)
+      const body = typed ? { ...details, ...Object.fromEntries(RICH.map(([k]) => [k, stripTags(details[k]) ? details[k] : ''])) } : null
+      await proposalService.submit(form.title, form.summary, document_ || null, allDatasets, subdomainId || null, sheet, mode, members, body)
+      setDetails(EMPTY_DETAILS); setResetKey((n) => n + 1)
       setDocLink(''); setDatasetLinks('')
       setMode('individual'); setMates(null); setTeam([]); setMyRole('')
       setForm({ title: '', summary: '' }); setFile(null); setDatasets([]); setSheet(null); setSubdomainId(''); setDone(true)
@@ -136,8 +152,18 @@ export default function MyProposal() {
           <div><label htmlFor="pp-title" className="label">Title *</label>
             <input id="pp-title" className="input" required maxLength={255} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
             {errs.title && <p className="mt-1 text-xs text-red-600">{errs.title}</p>}</div>
-          <div><label htmlFor="pp-sum" className="label">Short summary</label>
-            <textarea id="pp-sum" className="input min-h-[80px]" value={form.summary} onChange={(e) => setForm({ ...form, summary: e.target.value })} /></div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div><label htmlFor="pp-diff" className="label">Difficulty level</label>
+              <select id="pp-diff" className="input" value={details.difficulty} onChange={(e) => setDetails({ ...details, difficulty: e.target.value })}>
+                <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option>
+              </select></div>
+            <div><label htmlFor="pp-dur" className="label">Estimated duration</label>
+              <input id="pp-dur" className="input" maxLength={60} placeholder="e.g. 4 weeks" value={details.estimated_duration} onChange={(e) => setDetails({ ...details, estimated_duration: e.target.value })} /></div>
+          </div>
+          {RICH.map(([k, label]) => (
+            <RichTextEditor key={`${k}-${resetKey}`} id={`pp-rt-${k}`} label={k === 'description' ? `${label} *` : label} value={details[k]}
+              onChange={(html) => setDetails((d) => ({ ...d, [k]: html }))} error={errs[k]} />
+          ))}
           {info.domain && (
             <div><label htmlFor="pp-sub" className="label">Subdomain{info.subdomains.length ? ' *' : ''} <span className="font-normal text-slate-500">· {info.domain.name}</span></label>
               <select id="pp-sub" className="input" required={info.subdomains.length > 0} disabled={info.subdomains.length === 0} value={subdomainId} onChange={(e) => setSubdomainId(e.target.value)}>
@@ -149,11 +175,11 @@ export default function MyProposal() {
           <div className="space-y-2">
             <SourceToggle name="pp-source" label="How to provide the document" mode={docMode} onChange={(value) => { setDocMode(value); setFile(null); setError('') }} />
             {docMode === 'file' ? (
-              <div><label htmlFor="pp-file" className="label">Detailed project proposal *</label>
+              <div><label htmlFor="pp-file" className="label">Detailed project proposal <span className="font-normal text-slate-500">(optional if you typed the details above)</span></label>
                 <input id="pp-file" ref={fileRef} type="file" className="text-sm" onChange={(e) => setFile(e.target.files?.[0] || null)} />
                 <p className="mt-1 text-xs text-slate-500">PDF, Word, PowerPoint, Excel, images or text · up to 25 MB.</p></div>
             ) : (
-              <div><label htmlFor="pp-link" className="label">Link to the detailed project proposal *</label>
+              <div><label htmlFor="pp-link" className="label">Link to the detailed project proposal <span className="font-normal text-slate-500">(optional if you typed the details above)</span></label>
                 <input id="pp-link" type="url" className="input" placeholder="https://drive.google.com/…" value={docLink} onChange={(e) => setDocLink(e.target.value)} />
                 <p className="mt-1 text-xs text-slate-500">Share it so that your mentor and domain lead can open it.</p></div>
             )}

@@ -18,7 +18,7 @@ export default function AllocatePage() {
   const [mentors, setMentors] = useState([])
   const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState(new Set())
-  const [form, setForm] = useState({ ps_id: '', mode: 'individual', mentor_id: '', start_date: '', project_type: '' })
+  const [form, setForm] = useState({ ps_id: '', mode: 'individual', mentor_id: '', start_date: '', project_type: '', srs_required: true })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -27,6 +27,7 @@ export default function AllocatePage() {
       try {
         const b = await batchService.get(id)
         setBatch(b)
+        if (b.kind === 'internship') setForm((f) => ({ ...f, srs_required: false }))      // internships default to no SRS
         const [s, ps, m] = await Promise.all([
           studentService.list({ batch_id: id, per_page: 100 }),
           psService.list({ domain_id: b.domain?.id, status: 'active', approval_status: 'approved', per_page: 100 }),
@@ -51,7 +52,7 @@ export default function AllocatePage() {
     setBusy(true)
     try {
       await projectService.allocate({
-        batch_id: Number(id), mentor_id: form.mentor_id ? Number(form.mentor_id) : null, start_date: form.start_date || null,
+        batch_id: Number(id), mentor_id: form.mentor_id ? Number(form.mentor_id) : null, start_date: form.start_date || null, srs_required: form.srs_required,
         ...(academic ? { project_type: form.project_type } : {}),
         items: [{ problem_statement_id: Number(form.ps_id), student_ids: [...selected], team: form.mode === 'team' }],
       })
@@ -92,6 +93,10 @@ export default function AllocatePage() {
               <option value="">Use the batch's mentors</option>{mentors.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
           </div>
+          <label className="flex items-start gap-3 text-sm">
+            <input type="checkbox" className="mt-0.5" checked={form.srs_required} onChange={(e) => setForm({ ...form, srs_required: e.target.checked })} />
+            <span><b>SRS is required</b> – untick for internships where no SRS is needed to start implementation (changeable later).</span>
+          </label>
           <div>
             <label htmlFor="al-start" className="label">Start date (defaults to the batch's project start date, else today)</label>
             <input id="al-start" type="date" className="input" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} />

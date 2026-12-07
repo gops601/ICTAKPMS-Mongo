@@ -43,6 +43,7 @@ def srs_summary(project, submissions):
         "status_label": srs_service.LABELS[status],
         "can_submit": project.stage in srs_service.SUBMITTABLE_STAGES,
         "implementation_unlocked": srs_service.implementation_unlocked(project),
+        "srs_required": lifecycle.srs_required(project),
         "due_date": due.isoformat() if due else None,
         "submissions": [submission_to_dict(s) for s in submissions],
     }

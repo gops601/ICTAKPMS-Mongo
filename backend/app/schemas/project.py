@@ -24,6 +24,7 @@ class AllocationSchema(_Base):
     mentor_id = fields.Integer(allow_none=True, load_default=None)
     start_date = fields.String(allow_none=True, load_default=None)
     project_type = fields.String(allow_none=True, load_default=None)  # required for Academic OU batches
+    srs_required = fields.Boolean(load_default=None, allow_none=True)   # omitted: required for projects, optional for internships
 
 
 class TransferMentorSchema(_Base):
@@ -48,10 +49,12 @@ class ProjectMentorSchema(_Base):
 class ProjectMentorsSchema(_Base):
     mentor_ids = fields.List(fields.Integer(), required=True)
     reason = fields.String(allow_none=True, validate=validate.Length(max=300))
+    srs_required = fields.Boolean(load_default=None, allow_none=True)   # omitted = leave as is
 
 
 class ProjectSettingsSchema(_Base):
-    mentor_can_edit_board = fields.Boolean(required=True)
+    mentor_can_edit_board = fields.Boolean()
+    srs_required = fields.Boolean()
 
 
 class ReassignProblemSchema(_Base):
@@ -115,7 +118,8 @@ def project_to_dict(p, detail=False, role=None, metrics=None):
     reasons = metrics["delay_reasons"]
     out = {
         "id": p.id, "code": p.code, "title": p.title, "stage": p.stage, "stage_label": lifecycle.LABELS[p.stage],
-        "mode": p.batch.mode, "total_weeks": project_weeks(p),
+        "mode": p.batch.mode, "kind": "internship" if p.batch.is_internship else "project",
+        "kind_label": "Internship" if p.batch.is_internship else "Project", "total_weeks": project_weeks(p),
         "week_plan": [{"week": w, "phase": phase_for(w)} for w in range(1, project_weeks(p) + 1)],
         "batch": {"id": p.batch.id, "code": p.batch.code, "name": p.batch.name,
                   "domain": {"id": p.batch.domain.id, "name": p.batch.domain.name} if p.batch.domain else None},
@@ -133,7 +137,7 @@ def project_to_dict(p, detail=False, role=None, metrics=None):
         "progress": metrics["progress"], "is_delayed": bool(reasons), "delay_reasons": reasons,
         "mentor_can_edit_board": p.mentor_can_edit_board,
         "completed_at": _iso(p.completed_at), "closed_at": _iso(p.closed_at), "is_closed": p.closed_at is not None,
-        "srs_status": srs_service.srs_status(p),
+        "srs_required": lifecycle.srs_required(p), "srs_status": srs_service.srs_status(p),
         "implementation_unlocked": srs_service.implementation_unlocked(p),
     }
     if detail:

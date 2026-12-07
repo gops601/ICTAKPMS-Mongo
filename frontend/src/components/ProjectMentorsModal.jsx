@@ -14,13 +14,14 @@ export default function ProjectMentorsModal({ project, role, onClose, onSaved })
   const [options, setOptions] = useState(null)
   const [selected, setSelected] = useState(() => new Set(project.mentor_override ? project.mentors.map((m) => m.id) : []))
   const [reason, setReason] = useState('')
+  const [srsRequired, setSrsRequired] = useState(project.srs_required !== false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     let live = true
     const load = role === 'admin'
-      ? userService.mentors({ per_page: 100 }).then((r) => r.items.filter((m) => m.is_active))
+      ? userService.mentors({ per_page: 100, mentor_type: project.kind === 'internship' ? 'industry' : undefined }).then((r) => r.items.filter((m) => m.is_active))
       : batchMentorService.list(project.batch.id)
     load.then((m) => live && setOptions(m)).catch((e) => live && setError(errorMessage(e)))
     return () => { live = false }
@@ -29,7 +30,7 @@ export default function ProjectMentorsModal({ project, role, onClose, onSaved })
   const toggle = (id) => setSelected((cur) => { const n = new Set(cur); n.has(id) ? n.delete(id) : n.add(id); return n })
   const save = async () => {
     setBusy(true); setError('')
-    try { await projectService.setMentors(project.id, [...selected], reason); onSaved() } catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
+    try { await projectService.setMentors(project.id, [...selected], reason, srsRequired); onSaved() } catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
   }
 
   return (
@@ -45,10 +46,14 @@ export default function ProjectMentorsModal({ project, role, onClose, onSaved })
             ))}
           </ul>
         )}
+        <label className="flex items-start gap-3 rounded-md border border-slate-200 p-3 text-sm">
+          <input type="checkbox" className="mt-0.5" checked={srsRequired} onChange={(e) => setSrsRequired(e.target.checked)} />
+          <span><b>SRS is required</b><br /><span className="text-xs text-slate-500">Untick for projects (e.g. internships) where the students can start implementation without submitting an SRS. You can change this later.</span></span>
+        </label>
         <div><label htmlFor="pm-reason" className="label">Reason (optional)</label>
           <input id="pm-reason" className="input" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
         <p className="text-xs text-slate-500">
-          {role === 'admin' ? 'You can choose any active mentor, even one outside this batch.' : `Only mentors assigned to batch ${project.batch.code} can be chosen.`}
+          {project.kind === 'internship' ? 'Internships can only have external mentors. ' : ''}{role === 'admin' ? 'You can choose any active mentor, even one outside this batch.' : `Only mentors assigned to batch ${project.batch.code} can be chosen.`}
           {' '}Mentors added or removed, and the students, are notified.
         </p>
       </div>

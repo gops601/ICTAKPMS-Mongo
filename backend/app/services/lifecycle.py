@@ -26,20 +26,30 @@ STUDENT_SIDE = {"student", "domain_lead", "admin"}
 
 # from -> {to: (roles allowed, system_only)}. system_only steps are performed by other modules
 # (SRS submission / review) via `transition(..., system=True)`, never by the public API.
+# The three "-> implementation" steps from before SRS approval are only open while the SRS is optional (see _guard).
 TRANSITIONS = {
-    "allocated": {"srs_preparation": (STUDENT_SIDE, False)},
-    "srs_preparation": {"srs_submitted": ({"student"}, True)},
+    "allocated": {"srs_preparation": (STUDENT_SIDE, False), "implementation": (STUDENT_SIDE, False)},
+    "srs_preparation": {"srs_submitted": ({"student"}, True), "implementation": (STUDENT_SIDE, False)},
     "srs_submitted": {"srs_under_review": ({"mentor", "admin"}, True),
                       "srs_approved": ({"mentor", "admin"}, True),
                       "srs_changes_requested": ({"mentor", "admin"}, True)},
     "srs_under_review": {"srs_approved": ({"mentor", "admin"}, True),
                          "srs_changes_requested": ({"mentor", "admin"}, True)},
-    "srs_changes_requested": {"srs_submitted": ({"student"}, True)},
+    "srs_changes_requested": {"srs_submitted": ({"student"}, True), "implementation": (STUDENT_SIDE, False)},
     "srs_approved": {"implementation": (STUDENT_SIDE, False)},
     "implementation": {"final_evaluation": ({"mentor", "admin"}, False)},
     "final_evaluation": {"completed": ({"mentor", "admin"}, False)},
 }
 REOPEN_TARGETS = ("srs_preparation", "implementation", "final_evaluation")
+
+
+def srs_required(project):
+    """Projects created before the flag existed have no value and keep the original rule: the SRS is required."""
+    return project.srs_required is not False
+
+
+def _skips_srs(project, to):
+    return to == "implementation" and ORDER[project.stage] < ORDER["srs_approved"]
 
 
 def _reviews_submitted(project):
@@ -50,6 +60,8 @@ def _guard(project, to):
     """Business preconditions beyond the transition table. Returns an error message or None."""
     if to == "srs_preparation" and project.problem_statement.approval_status != "approved":
         return "The SRS can only be started once a mentor has approved the problem statement"
+    if _skips_srs(project, to) and srs_required(project):
+        return "The SRS must be approved before implementation can start"
     from app.services.metrics_service import project_weeks
     n = project_weeks(project)
     words = {3: "three", 4: "four"}.get(n, str(n))
@@ -75,6 +87,8 @@ def available_actions(project, role, also_mentor=False):
         if system_only or (role not in roles and not (also_mentor and "mentor" in roles)):
             continue
         reason = _guard(project, to)
+        if reason and _skips_srs(project, to):      # the shortcut is only offered while the SRS is optional
+            continue
         out.append({"to": to, "label": LABELS[to], "enabled": reason is None, "reason": reason})
     return out
 

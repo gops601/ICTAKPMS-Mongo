@@ -12,8 +12,8 @@ from app.services.metrics_service import project_metrics, review_score_map
 
 IN_PROGRESS = ("srs_preparation", "srs_submitted", "srs_under_review", "srs_changes_requested", "srs_approved", "implementation", "final_evaluation")
 AWAITING_SRS = ("srs_submitted", "srs_under_review")
-SRS_STATUS_ORDER = ["not_submitted", "submitted", "under_review", "changes_requested", "approved"]
-SRS_LABELS = {"not_submitted": "Not submitted", "submitted": "Submitted", "under_review": "Under review",
+SRS_STATUS_ORDER = ["not_required", "not_submitted", "submitted", "under_review", "changes_requested", "approved"]
+SRS_LABELS = {"not_required": "Not required", "not_submitted": "Not submitted", "submitted": "Submitted", "under_review": "Under review",
               "changes_requested": "Changes requested", "approved": "Approved"}
 TOP_N = 12
 
@@ -34,6 +34,9 @@ def load_projects(user, filters=None):
         q = q.where(Project.batch_id.in_(sub))
     if f.get("stage"):
         q = q.where(Project.stage == f["stage"])
+    if f.get("kind") in ("project", "internship"):
+        internship = db.select(Batch.id).where(Batch.kind == "internship")
+        q = q.where(Project.batch_id.in_(internship)) if f["kind"] == "internship" else q.where(Project.batch_id.notin_(internship))
     if f.get("mentor_id"):
         mid = f["mentor_id"]
         via_batch = db.select(BatchMentor.batch_id).where(BatchMentor.mentor_id == mid, BatchMentor.is_active.is_(True))
@@ -72,11 +75,12 @@ def mentors_by_project(projects):
     return out
 
 
-def srs_status_of(stage):
+def srs_status_of(stage, required=True):
     order = lifecycle.ORDER[stage]
     if order >= lifecycle.ORDER["srs_approved"]:
         return "approved"
-    return {"srs_submitted": "submitted", "srs_under_review": "under_review", "srs_changes_requested": "changes_requested"}.get(stage, "not_submitted")
+    return {"srs_submitted": "submitted", "srs_under_review": "under_review",
+            "srs_changes_requested": "changes_requested"}.get(stage, "not_submitted" if required else "not_required")
 
 
 def evaluable_pending(project, metrics):
@@ -101,7 +105,7 @@ def _stage_distribution(projects):
 
 
 def _srs_distribution(projects):
-    c = Counter(srs_status_of(p.stage) for p in projects)
+    c = Counter(srs_status_of(p.stage, lifecycle.srs_required(p)) for p in projects)
     return [{"status": s, "label": SRS_LABELS[s], "count": c.get(s, 0)} for s in SRS_STATUS_ORDER]
 
 
@@ -373,7 +377,7 @@ def student_dashboard(user, filters=None):
         "problem_statement": {"id": p.problem_statement.id, "ps_code": p.problem_statement.ps_code, "title": p.problem_statement.title},
         "domain": p.batch.domain.name if p.batch.domain else None,
         "batch": {"code": p.batch.code, "name": p.batch.name}, "mentors": [x.user.name for x in mentors],
-        "srs_status": srs_status_of(p.stage), "srs_status_label": SRS_LABELS[srs_status_of(p.stage)], "latest_srs_feedback": srs_remark,
+        "srs_status": srs_status_of(p.stage, lifecycle.srs_required(p)), "srs_status_label": SRS_LABELS[srs_status_of(p.stage, lifecycle.srs_required(p))], "latest_srs_feedback": srs_remark,
         "reviews": week_rows, "latest_mentor_feedback": latest, "scrum": m["tasks"], "github_url": repo,
         "timeline": transitions, "first_week": srs_service.project_first_week(p),
     }
