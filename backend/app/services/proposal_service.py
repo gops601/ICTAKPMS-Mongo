@@ -143,7 +143,7 @@ def _clean_subdomain(student, subdomain_id):
 
 
 def submit(student, title, summary, file_storage, user, dataset_files=None, subdomain_id=None, data_sheet=None,
-           project_mode="individual", members=None, url=None, dataset_links=None):
+           project_mode="individual", members=None, url=None, dataset_links=None, details=None):
     title = (title or "").strip()
     if not title:
         raise AppError("Title is required", 422, {"title": "Title is required"})
@@ -164,7 +164,16 @@ def submit(student, title, summary, file_storage, user, dataset_files=None, subd
         raise AppError("Describe your datasets in the data collection sheet (download the Excel template) and upload it with them.", 422,
                        {"data_sheet": "Required when you upload datasets"})
     rows = data_collection.parse(data_sheet) if has_sheet else None
-    attachment = file_service.save_source(file_storage, url, "problem_statement", user.id)
+    details = clean_details(details)
+    has_doc = bool(file_storage and file_storage.filename) or bool((url or "").strip())
+    if not has_doc and not details["fields"].get("description"):
+        raise AppError("Type the project description, or attach a document or link.", 422, {"description": "Required"})
+    if has_doc:
+        attachment = file_service.save_source(file_storage, url, "problem_statement", user.id)
+    else:                                           # typed project: keep a readable copy as the proposal document
+        attachment = file_service.save_upload(_typed_document(title, details), "problem_statement", user.id)
+    if not (summary or "").strip() and details["fields"].get("description"):
+        summary = _plain(details["fields"]["description"])
     proposal = StudentProposal(data_collection=rows, student_id=student.id, title=title, summary=(summary or "").strip()[:5000] or None,
                                file_id=attachment.id, subdomain_id=sub.id if sub else None,
                                is_group=is_group, group_members=group)
@@ -184,7 +193,7 @@ def submit(student, title, summary, file_storage, user, dataset_files=None, subd
         db.session.add(ProposalDataset(proposal_id=proposal.id, file_id=sheet.id, description="Data collection sheet"))
         datasets.append(sheet)
     db.session.flush()
-    ps = add_to_shelf(proposal, student, attachment, datasets, user)
+    ps = add_to_shelf(proposal, student, attachment, datasets, user, details)
     on_batch = db.select(BatchMentor.mentor_id).where(BatchMentor.batch_id == student.batch_id,
                                                       BatchMentor.is_active.is_(True))
     mentors = db.session.query(Mentor.user_id).filter(Mentor.id.in_(on_batch)).all()
@@ -201,13 +210,46 @@ def submit(student, title, summary, file_storage, user, dataset_files=None, subd
     return proposal
 
 
-def add_to_shelf(proposal, student, document, datasets, user):
+def _plain(html):
+    import bleach
+    return " ".join(bleach.clean(html or "", tags=[], strip=True).split())[:5000]
+
+
+def clean_details(raw):
+    """Typed project content (same fields as the Project Shelf form). Rich text is sanitised like the shelf does."""
+    raw = raw if isinstance(raw, dict) else {}
+    fields = {}
+    for k in problem_service.RICH_FIELDS:
+        v = (raw.get(k) or "").strip()
+        if len(v) > problem_service.MAX_TEXT:
+            raise AppError(f"{problem_service.FIELD_LABELS[k]} is too long", 422, {k: "Too long"})
+        if v:
+            fields[k] = problem_service.sanitize_html(v)
+    difficulty = raw.get("difficulty") or "medium"
+    if difficulty not in problem_service.DIFFICULTIES:
+        raise AppError("Invalid difficulty", 422, {"difficulty": "Invalid"})
+    return {"fields": fields, "difficulty": difficulty, "estimated_duration": (raw.get("estimated_duration") or "").strip()[:60] or None}
+
+
+def _typed_document(title, details):
+    import io
+    from werkzeug.datastructures import FileStorage
+    parts = [f"# {title}", ""]
+    for k, html in details["fields"].items():
+        parts += [f"## {problem_service.FIELD_LABELS[k]}", _plain(html), ""]
+    return FileStorage(stream=io.BytesIO("\n".join(parts).encode("utf-8")), filename="project-proposal.md")
+
+
+def add_to_shelf(proposal, student, document, datasets, user, details=None):
     """The student's problem details go onto the Project Shelf straight away, marked pending until a mentor approves."""
     body = proposal.summary or proposal.title
-    ps = ProblemStatement(
+    typed = (details or {}).get("fields") or {}
+    ps = ProblemStatement(**{k: v for k, v in typed.items() if k != "description"},
+        estimated_duration=(details or {}).get("estimated_duration"),
         ps_code=problem_service.new_ps_code(), title=proposal.title, domain_id=student.batch.domain_id,
-        subdomain_id=proposal.subdomain_id, description=problem_service.sanitize_html(f"<p>{escape(body)}</p>"),
-        difficulty="medium", status="active", approval_status="pending", source_type="internal", created_by=user.id,
+        subdomain_id=proposal.subdomain_id,
+        description=typed.get("description") or problem_service.sanitize_html(f"<p>{escape(body)}</p>"),
+        difficulty=(details or {}).get("difficulty", "medium"), status="active", approval_status="pending", source_type="internal", created_by=user.id,
         proposed_by_student_id=student.id, data_collection=proposal.data_collection)
     db.session.add(ps)
     db.session.flush()

@@ -53,7 +53,8 @@ def can_access_batch(user, batch):
     if role == ROLE_ADMIN:
         return True
     if role == ROLE_DOMAIN_LEAD:
-        return batch.domain_id in lead_domain_ids(user)
+        # own domains, plus batches of other domains the admin added them to as a mentor
+        return batch.domain_id in lead_domain_ids(user) or batch.id in mentor_batch_ids(user)
     if role == ROLE_MENTOR:
         return batch.id in mentor_batch_ids(user)
     if role == ROLE_STUDENT:
@@ -67,7 +68,7 @@ def can_access_project(user, project):
     if role == ROLE_ADMIN:
         return True
     if role == ROLE_DOMAIN_LEAD:
-        return project.batch.domain_id in lead_domain_ids(user)
+        return project.batch.domain_id in lead_domain_ids(user) or project.batch_id in mentor_batch_ids(user)
     if role == ROLE_MENTOR:
         m = mentor_profile(user)
         return bool(m and (project.mentor_id == m.id or project.batch_id in mentor_batch_ids(user)
@@ -85,7 +86,8 @@ def scoped_batches(user):
     if role == ROLE_ADMIN:
         return q
     if role == ROLE_DOMAIN_LEAD:
-        return q.where(Batch.domain_id.in_(lead_domain_ids(user) or {-1}))
+        return q.where(db.or_(Batch.domain_id.in_(lead_domain_ids(user) or {-1}),
+                              Batch.id.in_(mentor_batch_ids(user) or {-1})))
     if role == ROLE_MENTOR:
         return q.where(Batch.id.in_(mentor_batch_ids(user) or {-1}))
     s = student_profile(user)
@@ -99,7 +101,8 @@ def scoped_projects(user):
         return q
     if role == ROLE_DOMAIN_LEAD:
         return q.where(Project.batch_id.in_(
-            db.select(Batch.id).where(Batch.domain_id.in_(lead_domain_ids(user) or {-1}))))
+            db.select(Batch.id).where(db.or_(Batch.domain_id.in_(lead_domain_ids(user) or {-1}),
+                                             Batch.id.in_(mentor_batch_ids(user) or {-1})))))
     if role == ROLE_MENTOR:
         m = mentor_profile(user)
         return q.where(db.or_(Project.mentor_id == (m.id if m else -1),

@@ -88,6 +88,13 @@ def issue_credentials(data):
 def list_mentors():
     a = request.args
     user = current_user()
+    if user.role_name == "admin":     # every domain lead is also a mentor: make sure each has a profile so admins can pick them
+        from app.models import DomainLead
+        from app.services.domain_sync_service import ensure_lead_mentor_profile
+        for lu in db.session.query(User).filter(User.id.in_(db.select(DomainLead.user_id)), User.is_active.is_(True)).all():
+            first = db.session.query(DomainLead.domain_id).filter_by(user_id=lu.id).order_by(DomainLead.id).first()
+            if ensure_lead_mentor_profile(lu, first[0] if first else None)[1]:
+                db.session.commit()
     q = db.select(Mentor)
     if user.role_name == "domain_lead":
         # A lead sees mentors of their own domain(s) plus mentors not yet tied to any domain.

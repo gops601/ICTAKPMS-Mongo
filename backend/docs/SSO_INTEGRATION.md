@@ -47,7 +47,7 @@ X-Signature: sha256=<hex HMAC-SHA256 of the raw request body, key = SHARED_SECRE
       "code": "EXT-101",
       "name": "Full Stack – January 2026",
       "domain": "AIML",
-      "ou": "ICTAK",
+      "ou": "RETAIL",
       "start_date": "2026-01-05",
       "end_date": "2026-06-30",
       "details": { "programme_name": "Full Stack" },
@@ -65,15 +65,37 @@ X-Signature: sha256=<hex HMAC-SHA256 of the raw request body, key = SHARED_SECRE
 | `batches[].code` | yes | **Your** id for the batch. Remembered, so later pushes update the same batch. |
 | `batches[].name` | yes (new batch) | Display name. |
 | `batches[].domain` | yes (new batch) | The **code or name** of a domain that already exists in ICTAK (e.g. `AIML`). Unknown domains are reported as a problem. |
-| `batches[].ou` | no | Organisational unit code/name. Defaults to the OU chosen on the connection, else the first active OU. |
+| `batches[].ou` | no, but recommended | Code or name of any active OU in ICTAK. If omitted, the OU chosen on the connection is used, else the first active OU. An unknown OU is reported as a problem. It cannot be changed after the batch is created. |
 | `batches[].start_date`, `end_date` | no | `YYYY-MM-DD`. |
-| `batches[].details` | no | Values for the OU's custom batch fields. Required *text* fields you leave out are filled with `Imported from <portal name>`; other required fields (dates, numbers, choices) must be sent, otherwise the batch is reported under `problems`. |
+| `batches[].details` | no | Values for the OU's custom batch fields. Missing fields never block a batch: required text fields (and choices that allow `Other`) are filled with `Imported from <portal name>`, other fields stay empty for an administrator to complete. Keys the OU does not have are ignored. A value that is sent but invalid is reported under `problems`. |
 | `students[].email` | yes | Unique key for a student. |
 | `students[].name` | yes (new student) | At least 2 characters. |
 | `students[].registration_no` | no | Generated (`<OU>_<MODE>_NNNN`, e.g. `ACADEMIC_ONLINE_0001`) when omitted. |
 | `students[].phone` | no | |
 
-Limits: 200 batches and 5 000 students per request.
+Limits: 200 batches and 5 000 students per request. A large request can run past the server's 120-second timeout, so
+send **one batch per request**. If a request times out, send it again.
+
+### When to call it
+
+Send a push **every time** a batch is created or a student is enrolled in your portal. For a new enrolment in a batch
+that was already sent, the batch `code` and the new student are enough:
+
+```json
+{ "batches": [ { "code": "EXT-101", "students": [ { "name": "Cara M", "email": "cara@example.com" } ] } ] }
+```
+
+Check `problems` in every response, because a `200` can still contain rejected items. Retry failed requests.
+
+Default OU codes: `RETAIL`, `ACADEMIC`, `CORPORATE`, `GOVERNMENT`.
+
+Default domain codes: `ENTERPRISE`, `AIML`, `CYBER`, `DIGMKT`, `IOT`, `OTHER`.
+
+### What a push does not change
+
+* Removing a student or batch in your portal does **not** remove it from ICTAK.
+* A later push updates only a batch's name and dates, and a student's name and phone. It does not move a batch to another domain or OU.
+* New batches are created in **online** mode. An ICTAK administrator can switch a batch to offline before it has projects.
 
 ### What ICTAK does
 
@@ -117,7 +139,7 @@ off you can safely send it again.
 **curl**
 
 ```bash
-BODY='{"batches":[{"code":"EXT-101","name":"Jan cohort","domain":"AIML","students":[{"name":"Asha K","email":"asha@example.com"}]}]}'
+BODY='{"batches":[{"code":"EXT-101","name":"Jan cohort","domain":"AIML","ou":"RETAIL","details":{"programme_name":"IRP"},"students":[{"name":"Asha K","email":"asha@example.com"}]}]}'
 SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$SHARED_SECRET" | sed 's/^.* //')
 curl -X POST "$ICTAK_URL/api/integrations/$PORTAL_ID/enrollments" \
      -H "Content-Type: application/json" -H "X-Signature: sha256=$SIG" -d "$BODY"

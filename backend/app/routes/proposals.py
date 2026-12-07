@@ -141,10 +141,25 @@ def submit_proposal():
                                 request.files.get("file"), user, request.files.getlist("datasets"),
                                 request.form.get("subdomain_id", type=int), request.files.get("data_sheet"),
                                 request.form.get("project_mode") or "individual", _parse_members(request.form.get("members")),
-                                url=request.form.get("url"), dataset_links=request.form.getlist("dataset_links"))
+                                url=request.form.get("url"), dataset_links=request.form.getlist("dataset_links"),
+                                details=_parse_json(request.form.get("details"), dict, "details"))
     audit(user.id, "proposal.submit", "student_proposal", p.id)
     db.session.commit()
     return ok(proposal_to_dict(p), "Problem statement submitted for mentor approval", 201)
+
+
+def _parse_json(raw, kind, name):
+    import json
+    from app.utils.errors import AppError
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        data = None
+    if not isinstance(data, kind):
+        raise AppError(f"{name} is invalid", 422, {name: "Invalid"})
+    return data
 
 
 def _parse_members(raw):

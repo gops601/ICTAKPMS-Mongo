@@ -36,8 +36,9 @@ def _find_ou(portal, value):
     if value:
         ou = (db.session.query(OrganisationalUnit)
               .filter(db.or_(OrganisationalUnit.code == value, OrganisationalUnit.name == value)).first())
-        if ou:
-            return ou
+        if not ou:       # a batch's OU cannot be changed later, so never guess one for a value we do not recognise
+            raise AppError(f"organisational unit '{value}' was not found here - create it first or fix the OU code")
+        return ou
     if portal.default_ou_id:
         return db.session.get(OrganisationalUnit, portal.default_ou_id)
     return db.session.query(OrganisationalUnit).filter_by(is_active=True).order_by(OrganisationalUnit.id).first()
@@ -50,17 +51,26 @@ def _new_batch(portal, item, actor):
     ou = _find_ou(portal, item.get("ou"))
     if not ou:
         raise AppError("no organisational unit is available for the new batch")
-    details = dict(item.get("details") or {})
-    for f in org_service.active_fields(ou, "batch"):      # required free-text fields the portal cannot know are filled in
-        if f.is_required and f.field_type == "text" and not details.get(f.field_key):
+    fields = org_service.active_fields(ou, "batch")
+    sent = item.get("details") or {}
+    details = {f.field_key: sent[f.field_key] for f in fields if f.field_key in sent}   # other keys are ignored
+    may_be_blank = set()
+    for f in fields:      # a missing OU field never blocks an enrolment: free text is labelled, anything else stays empty
+        if not f.is_required or details.get(f.field_key) not in (None, ""):
+            continue
+        takes_text = f.field_type == "text" or (
+            f.field_type == "select" and any(str(o).strip().lower() == "other" for o in f.options or []))
+        if takes_text:
             details[f.field_key] = f"Imported from {portal.name}"
+        else:
+            may_be_blank.add(f.field_key)
     try:
         batch = org_service.create_batch({"code": org_service.new_batch_code(ou), "name": item.get("name") or item["code"], "ou_id": ou.id, "domain_id": domain.id,
                                           "start_date": item.get("start_date"), "end_date": item.get("end_date"),
-                                          "details": details})
+                                          "details": details}, may_be_blank=may_be_blank)
     except AppError as e:
         detail = "; ".join(f"{k}: {v}" for k, v in (e.errors or {}).items())
-        raise AppError(f"{e.message}{' (' + detail + ')' if detail else ''} - send the OU's required batch fields under 'details'")
+        raise AppError(f"{e.message}{' (' + detail + ')' if detail else ''} - check the values sent under 'details'")
     batch.external_portal_id, batch.external_ref = portal.id, str(item["code"])[:100]
     db.session.flush()
     notify(domain_lead_user_ids(batch.domain_id), "batch_assigned", "Batch enrolled from " + portal.name,

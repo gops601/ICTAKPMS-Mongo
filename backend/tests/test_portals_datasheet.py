@@ -9,7 +9,7 @@ import jwt
 from openpyxl import Workbook, load_workbook
 
 from app.extensions import db
-from app.models import Batch, Domain, ExternalPortal, Notification, ProblemStatement, Student, User
+from app.models import Batch, Domain, ExternalPortal, Notification, OrganisationalUnit, ProblemStatement, Student, User
 from app.services import data_collection
 from tests.test_student_shelf import CSV, PDF, domain, world  # noqa: F401
 
@@ -145,6 +145,30 @@ def test_required_text_fields_of_the_ou_are_filled_in_automatically(client, worl
     payload = {"batches": [{"code": "Z", "name": "No details", "domain": "AIML"}]}
     assert push(client, p, payload).get_json()["data"]["batches_created"] == 1
     assert db.session.query(Batch).filter_by(external_ref="Z").one().ou_details[0].value == "Imported from ICTAK Learn"
+
+
+def test_push_accepts_every_ou_without_its_custom_fields(client, world):       # noqa: F811
+    p = make_portal(client, world)
+    ous = db.session.query(OrganisationalUnit).filter_by(is_active=True).all()
+    retail = next(o for o in ous if o.code == "RETAIL")
+    r = client.post(f"/api/ous/{retail.id}/fields", headers=world["H"]["admin"],
+                    json={"scope": "batch", "label": "Seats", "field_type": "number", "is_required": True})
+    assert r.status_code == 201, r.get_json()
+    payload = {"batches": [{"code": f"N-{o.code}", "name": o.code, "domain": "AIML", "ou": o.code, "details": {"not_a_field": "x"},
+                            "students": [{"name": "New One", "email": f"{o.code.lower()}@ext.com"}]} for o in ous]}
+    s = push(client, p, payload).get_json()["data"]
+    assert (s["batches_created"], s["students_created"], s["problems"]) == (len(ous), len(ous), [])
+    later = {"batches": [{"code": "N-RETAIL", "students": [{"name": "Late Joiner", "email": "late@ext.com"}]}]}
+    s = push(client, p, later).get_json()["data"]
+    assert (s["batches_created"], s["students_created"], s["problems"]) == (0, 1, [])
+
+
+def test_push_rejects_an_unknown_ou_and_invalid_values(client, world):          # noqa: F811
+    p = make_portal(client, world)
+    payload = {"batches": [{"code": "U", "name": "Unknown", "domain": "AIML", "ou": "NOPE"},
+                           {"code": "V", "name": "Bad value", "domain": "AIML", "ou": "RETAIL", "details": {"student_count": "many"}}]}
+    s = push(client, p, payload).get_json()["data"]
+    assert s["batches_created"] == 0 and len(s["problems"]) == 2 and "'NOPE' was not found" in s["problems"][0]
 
 
 def test_push_reports_problems_without_stopping(client, world):                  # noqa: F811
