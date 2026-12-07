@@ -441,17 +441,17 @@ def test_optional_srs_does_not_block_progress_or_flag_delay(client, world):
 
 
 # ------------------------------------------------------------- internship batches
-def test_internship_batch_takes_external_mentors_only(client, world):
+def test_internship_batch_accepts_internal_and_external_mentors(client, world):
     batch = db.session.get(Batch, world["batch"].id)
     batch.kind = "internship"
     ext_user = db.session.query(Mentor).filter_by(user_id=world["m1u"].id).one()
     m2 = db.session.query(Mentor).filter(Mentor.id != ext_user.id).first()
     db.session.commit()
     r = client.post(f"/api/batches/{batch.id}/mentors", headers=world["H"]["la"], json={"mentor_id": m2.id})
-    assert r.status_code == 422 and "external" in r.get_json()["error"]["message"].lower()
+    assert r.status_code == 201                      # an internal mentor is fine
     m2.mentor_type = "industry"
     db.session.commit()
-    assert client.post(f"/api/batches/{batch.id}/mentors", headers=world["H"]["la"], json={"mentor_id": m2.id}).status_code == 201
+    assert client.post(f"/api/batches/{batch.id}/mentors", headers=world["H"]["la"], json={"mentor_id": ext_user.id}).status_code in (201, 409)
 
 
 def test_kind_filters_and_tag(client, world):

@@ -336,12 +336,6 @@ def update_batch(batch, data):
             raise AppError("The batch already has projects, so it cannot switch between online and offline (their review plan is fixed).", 409)
         batch.mode = clean["mode"]
     if clean["kind"] != (batch.kind or "project"):
-        from app.models import BatchMentor, Mentor
-        if clean["kind"] == "internship":
-            internal = (db.session.query(BatchMentor).join(Mentor, Mentor.id == BatchMentor.mentor_id)
-                        .filter(BatchMentor.batch_id == batch.id, BatchMentor.is_active.is_(True), Mentor.mentor_type != "industry").first())
-            if internal:
-                raise AppError("Remove the internal mentors from this batch first: an internship batch can only have external mentors.", 409)
         batch.kind = clean["kind"]
     batch.code, batch.name, batch.domain_id = clean["code"], clean["name"], clean["domain_id"]
     batch.subdomain_id = clean["subdomain_id"]

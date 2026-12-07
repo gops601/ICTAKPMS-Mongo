@@ -111,6 +111,57 @@ def data_template():
                     headers={"Content-Disposition": 'attachment; filename="data-collection-template.xlsx"'})
 
 
+@bp.post("/parse-template")
+@bp.doc(security=SEC, description="multipart/form-data `file`: the filled project template (.xlsx or .csv). Returns the values to put in the proposal page's text boxes; nothing is saved.")
+@roles_required("student")
+def parse_template():
+    from app.services import proposal_pdf
+    from app.utils.errors import AppError
+    f = request.files.get("file")
+    if not f:
+        raise AppError("Choose the filled project template (.xlsx or .csv)", 422)
+    return ok(proposal_pdf.parse_template(f.filename, f.read()))
+
+
+def _pdf_response(data, name):
+    import io
+    from flask import send_file
+    safe = "".join(c if c.isalnum() or c in "-_ " else "_" for c in name).strip().replace(" ", "_")[:60] or "proposal"
+    return send_file(io.BytesIO(data), mimetype="application/pdf", as_attachment=True, download_name=f"{safe}.pdf")
+
+
+@bp.post("/pdf")
+@bp.doc(security=SEC, description="JSON {title, difficulty, estimated_duration, <rich fields>}: the text typed on the proposal page, returned as a formatted PDF.")
+@roles_required("student")
+def draft_pdf():
+    from app.services import proposal_pdf
+    raw = request.get_json(silent=True) or {}
+    title = (raw.get("title") or "").strip()[:255]
+    details = proposal_service.clean_details(raw)
+    student = student_profile(current_user())
+    meta = [("Student", current_user().name), ("Batch", f"{student.batch.code} - {student.batch.name}" if student else None),
+            ("Status", "Draft")]
+    return _pdf_response(proposal_pdf.proposal_pdf(title, details["difficulty"], details["estimated_duration"], details["fields"], meta),
+                         title or "proposal")
+
+
+@bp.get("/<int:proposal_id>/pdf")
+@bp.doc(security=SEC, description="A submitted proposal as a formatted PDF (the student, or staff who can see it).")
+@login_required
+def proposal_pdf_download(proposal_id):
+    from app.services import problem_service, proposal_pdf
+    p = _get(current_user(), proposal_id)
+    ps = p.problem_statement
+    fields = {k: getattr(ps, k, None) or "" for k in problem_service.RICH_FIELDS} if ps else {"description": f"<p>{p.summary or ''}</p>" if p.summary else ""}
+    meta = [("Student", p.student.user.name), ("Reg. no", p.student.registration_no),
+            ("Batch", f"{p.student.batch.code} - {p.student.batch.name}"), ("Status", p.status.title()),
+            ("Shelf ID", ps.ps_code if ps else None), ("Submitted", p.created_at.strftime("%d %b %Y"))]
+    if p.is_group:
+        meta.append(("Group", ", ".join(m["name"] for m in proposal_service.members_view(p))))
+    data = proposal_pdf.proposal_pdf(p.title, ps.difficulty if ps else "medium", ps.estimated_duration if ps else None, fields, meta)
+    return _pdf_response(data, p.title)
+
+
 @bp.get("/mine")
 @bp.doc(security=SEC, description="The student's own proposals plus whether uploading is currently allowed.")
 @roles_required("student")

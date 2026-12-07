@@ -21,7 +21,7 @@ export default function ProjectMentorsModal({ project, role, onClose, onSaved })
   useEffect(() => {
     let live = true
     const load = role === 'admin'
-      ? userService.mentors({ per_page: 100, mentor_type: project.kind === 'internship' ? 'industry' : undefined }).then((r) => r.items.filter((m) => m.is_active))
+      ? userService.mentors({ per_page: 100 }).then((r) => r.items.filter((m) => m.is_active))
       : batchMentorService.list(project.batch.id)
     load.then((m) => live && setOptions(m)).catch((e) => live && setError(errorMessage(e)))
     return () => { live = false }
@@ -53,7 +53,7 @@ export default function ProjectMentorsModal({ project, role, onClose, onSaved })
         <div><label htmlFor="pm-reason" className="label">Reason (optional)</label>
           <input id="pm-reason" className="input" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
         <p className="text-xs text-slate-500">
-          {project.kind === 'internship' ? 'Internships can only have external mentors. ' : ''}{role === 'admin' ? 'You can choose any active mentor, even one outside this batch.' : `Only mentors assigned to batch ${project.batch.code} can be chosen.`}
+          {role === 'admin' ? 'You can choose any active mentor, even one outside this batch.' : `Only mentors assigned to batch ${project.batch.code} can be chosen.`}
           {' '}Mentors added or removed, and the students, are notified.
         </p>
       </div>

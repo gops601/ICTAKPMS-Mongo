@@ -105,6 +105,18 @@ export async function downloadFile(url, params, fallbackName) {
   URL.revokeObjectURL(link.href)
 }
 
+/** Saves a blob returned by the API (e.g. a generated PDF) as a download. */
+function saveBlob(res, fallbackName) {
+  const match = /filename="?([^";]+)"?/.exec(res.headers['content-disposition'] || '')
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(res.data)
+  link.download = match ? match[1] : fallbackName
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(link.href)
+}
+
 /** A link added instead of a file opens in a new tab. */
 export function openLink(url) {
   window.open(url, '_blank', 'noopener,noreferrer')
@@ -162,6 +174,11 @@ export const proposalService = {
     }
     return api.post('/proposals', form).then(d)
   },
+  /** The filled project template (.xlsx/.csv) -> { values, filled, ignored_columns } for the proposal text boxes. Nothing is saved. */
+  parseTemplate: (file) => { const form = new FormData(); form.append('file', file); return api.post('/proposals/parse-template', form).then(d) },
+  /** The text currently typed on the proposal page, as a formatted PDF. */
+  draftPdf: async (body) => saveBlob(await api.post('/proposals/pdf', body, { responseType: 'blob' }), 'proposal.pdf'),
+  pdf: (p) => downloadFile(`/proposals/${p.id}/pdf`, undefined, 'proposal.pdf'),
   projectTemplate: (format = 'xlsx') => downloadFile('/proposals/project-template', { format }, `project_template.${format}`),
   dataTemplate: () => downloadFile('/proposals/data-template', undefined, 'data-collection-template.xlsx'),
   downloadDataset: async (p, ds) => (ds.url ? openLink(ds.url) : downloadFile(`/proposals/${p.id}/datasets/${ds.id}/download`, undefined, ds.name)),

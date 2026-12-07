@@ -144,7 +144,7 @@ export default function BatchForm() {
               <option value="internship">Internship</option>
             </select>
             {err('kind')}
-            <p className="mt-1 text-xs text-slate-500">An internship batch can only have external mentors (from outside ICT), and its SRS is optional by default.</p>
+            <p className="mt-1 text-xs text-slate-500">Internship batches can have internal and external mentors, and their SRS is optional by default.</p>
           </div>
           <div>
             <label htmlFor="mode" className="label">Batch mode *</label>

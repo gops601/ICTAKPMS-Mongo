@@ -45,14 +45,6 @@ def get_project_or_404(project_id):
     return p
 
 
-EXTERNAL_ONLY = "Internship batches can only have external mentors (from outside ICT)."
-
-
-def _require_external(batch, mentor):
-    if batch.is_internship and mentor.mentor_type != "industry":
-        raise AppError(EXTERNAL_ONLY, 422, {"mentor_id": "Only external mentors can be added to an internship"})
-
-
 def _eligible_batch_mentor(batch, mentor_id):
     link = db.session.query(BatchMentor).filter_by(batch_id=batch.id, mentor_id=mentor_id, is_active=True).first()
     if not link:
@@ -251,8 +243,6 @@ def set_project_mentors(project, mentor_ids, actor, reason=None, srs_required=No
     previous = mentor_user_ids(project)
     ids = list(dict.fromkeys(mentor_ids or []))
     mentors = [_any_active_mentor(i) if actor.role_name == "admin" else _eligible_batch_mentor(project.batch, i) for i in ids]
-    for m in mentors:
-        _require_external(project.batch, m)
     reason = (reason or "").strip() or None
     if srs_required is not None:        # the domain lead decides here whether the SRS is mandatory (changeable later)
         from app.services import srs_service
@@ -283,7 +273,6 @@ def set_project_mentor(project, mentor_id, actor, reason=None):
 def assign_batch_mentor(batch, mentor, actor):
     if not mentor.user.is_active:
         raise AppError("That mentor's account is inactive", 422)
-    _require_external(batch, mentor)
     if actor.role_name != "admin" and mentor.domain_id and batch.domain_id and mentor.domain_id != batch.domain_id:
         leads_it = db.session.query(DomainLead.id).filter_by(user_id=mentor.user_id, domain_id=batch.domain_id).first()
         if not leads_it:                      # a domain lead is a mentor of every domain they lead

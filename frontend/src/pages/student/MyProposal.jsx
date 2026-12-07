@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Download, ExternalLink, Upload } from 'lucide-react'
+import { Download, ExternalLink, FileText, FileUp, Upload } from 'lucide-react'
 import { proposalService } from '../../services/adminService'
 import { errorMessage, fieldErrors } from '../../services/api'
 import PageHeader from '../../components/PageHeader'
@@ -20,6 +20,14 @@ const RICH = [
 ]
 const EMPTY_DETAILS = { difficulty: 'medium', estimated_duration: '', ...Object.fromEntries(RICH.map(([k]) => [k, ''])) }
 const stripTags = (html) => (html || '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()
+
+/** A failed blob request carries its JSON error as a Blob; read the message out of it. */
+async function blobError(err) {
+  try {
+    const body = JSON.parse(await err.response.data.text())
+    return errorMessage({ response: { data: body } }, 'Download failed')
+  } catch { return errorMessage(err, 'Download failed') }
+}
 
 const TONE = { pending: 'orange', approved: 'green', rejected: 'red', withdrawn: 'grey' }
 
@@ -57,6 +65,8 @@ export default function MyProposal() {
   const dsRef = useRef(null)
   const sheetRef = useRef(null)
   const [sheet, setSheet] = useState(null)
+  const [notice, setNotice] = useState('')
+  const tplRef = useRef(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [errs, setErrs] = useState({})
@@ -99,6 +109,25 @@ export default function MyProposal() {
       await load()
     } catch (err) { setError(errorMessage(err)); setErrs(fieldErrors(err)) } finally { setBusy(false) }
   }
+  // The filled project template (Excel/CSV) is read on the server and its content is put in the boxes below.
+  const loadTemplate = async (e) => {
+    const f = e.target.files?.[0]
+    if (!f) return
+    setError(''); setNotice(''); setErrs({})
+    try {
+      const r = await proposalService.parseTemplate(f)
+      if (r.values.title) setForm((cur) => ({ ...cur, title: r.values.title }))
+      setDetails((cur) => ({ ...cur, difficulty: r.values.difficulty, estimated_duration: r.values.estimated_duration, ...Object.fromEntries(RICH.map(([k]) => [k, r.values[k] || ''])) }))
+      setResetKey((n) => n + 1)
+      setNotice(`Filled from ${f.name}: ${r.filled.join(', ') || 'nothing found'}. Review the text below, edit anything, then submit.`)
+    } catch (err) { setError(errorMessage(err, 'Could not read the template')) }
+    if (tplRef.current) tplRef.current.value = ''
+  }
+  const draftPdf = async () => {
+    setError('')
+    try { await proposalService.draftPdf({ title: form.title, ...details }) } catch (err) { setError(await blobError(err)) }
+  }
+  const pdf = async (p) => { try { await proposalService.pdf(p) } catch (err) { setError(await blobError(err)) } }
   const download = async (p) => { try { await proposalService.download(p) } catch (e) { setError(errorMessage(e, 'Download failed')) } }
 
   if (!info) return error ? <Alert>{error}</Alert> : <Spinner />
@@ -108,6 +137,7 @@ export default function MyProposal() {
     <div className="max-w-3xl space-y-4">
       <PageHeader title="My Project Proposal" subtitle="Add your project details and datasets. You can run more than one project: submit as many as the limit allows, and add dataset links later. They go onto the Project Shelf straight away; once your mentor approves, your project starts and you can submit the SRS." />
       <Alert>{error}</Alert>
+      {notice && <Alert type="success">{notice}</Alert>}
       {done && <Alert type="success">Added to the Project Shelf. Your mentor has been notified; the SRS opens once they approve it.</Alert>}
       {locked && <Alert type={info.has_project ? 'warning' : 'info'}>{info.blocked_reason}</Alert>}
 
@@ -118,6 +148,8 @@ export default function MyProposal() {
         </div>
         <div className="flex gap-2">
           <button type="button" className="btn-secondary" onClick={() => proposalService.projectTemplate('xlsx').catch((e) => setError(errorMessage(e, 'Download failed')))}><Download className="h-4 w-4" />Excel</button>
+          <label className={`btn-secondary cursor-pointer ${locked ? 'pointer-events-none opacity-50' : ''}`} htmlFor="pp-tpl"><FileUp className="h-4 w-4" />Upload filled template</label>
+          <input id="pp-tpl" ref={tplRef} type="file" accept=".xlsx,.csv" className="sr-only" aria-label="Upload filled project template" disabled={locked} onChange={loadTemplate} />
           <button type="button" className="btn-secondary" onClick={() => proposalService.projectTemplate('csv').catch((e) => setError(errorMessage(e, 'Download failed')))}><Download className="h-4 w-4" />CSV</button>
         </div>
       </div>
@@ -201,7 +233,8 @@ export default function MyProposal() {
             <p className="mt-1 text-xs text-slate-500">Describe each dataset (source, type, size, columns, collection method, licence, privacy…). Download the template, fill one row per dataset, and upload it here as .xlsx. Required when you add datasets.</p>
             {errs.data_sheet && <p className="mt-1 text-xs text-red-600">{errs.data_sheet}</p>}
           </div>
-          <div className="flex justify-end">
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" className="btn-secondary" onClick={draftPdf} disabled={!form.title.trim() && !RICH.some(([k]) => stripTags(details[k]))}><FileText className="h-4 w-4" />Download as PDF</button>
             <button className="btn-primary" disabled={locked || busy}><Upload className="h-4 w-4" />{busy ? 'Submitting…' : 'Submit for approval'}</button>
           </div>
         </fieldset>
@@ -229,7 +262,10 @@ export default function MyProposal() {
                 )}
                 {p.can_add_link && <AddDatasetLink proposal={p} onAdded={load} onError={setError} />}
               </div>
+              <div className="flex shrink-0 gap-2">
+              <button className="btn-secondary" onClick={() => pdf(p)} aria-label={`Download ${p.title} as PDF`} title="Download as PDF"><FileText className="h-4 w-4" /></button>
               <button className="btn-secondary shrink-0" onClick={() => download(p)} aria-label={`${p.file.url ? 'Open' : 'Download'} ${p.file.name}`}>{p.file.url ? <ExternalLink className="h-4 w-4" /> : <Download className="h-4 w-4" />}</button>
+              </div>
             </li>
           ))}
         </ul>

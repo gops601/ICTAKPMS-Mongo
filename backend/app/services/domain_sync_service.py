@@ -75,7 +75,7 @@ def _active_mentor_ids(batch_id):
 
 def auto_assign_mentors(batch, actor):
     """Put the batch's domain lead(s) on the batch as mentors. Returns the mentors added."""
-    if not batch.domain_id or batch.status != "active" or batch.is_internship:    # internships take external mentors only
+    if not batch.domain_id or batch.status != "active":
         return []
     on_batch = _active_mentor_ids(batch.id)
     added = [m for m in lead_mentors(batch.domain_id) if m.id not in on_batch]
@@ -97,7 +97,7 @@ def auto_assign_mentor_to_batches(mentor, actor):
     joined = []
     batches = db.session.query(Batch).filter(Batch.domain_id.in_(domains), Batch.status == "active").all()
     for b in batches:
-        if not b.is_internship and mentor.id not in _active_mentor_ids(b.id):
+        if mentor.id not in _active_mentor_ids(b.id):
             project_service.assign_batch_mentor(b, mentor, actor)
             joined.append(b)
     if joined:

@@ -278,3 +278,68 @@ def test_students_get_the_same_project_template_as_the_project_shelf(client, wor
     assert csv.status_code == 200 and b"Project Title" in csv.data
     assert client.get("/api/proposals/project-template?format=pdf", headers=world["H"]["s1"]).status_code == 422
     assert client.get("/api/proposals/project-template").status_code == 401
+
+
+# ------------------------------------------- filled template -> text boxes -> PDF
+def _filled_template(client, world, **values):
+    wb = load_workbook(io.BytesIO(client.get("/api/proposals/project-template", headers=world["H"]["s1"]).data))
+    ws = wb["Data"]
+    headers = [c.value for c in ws[1]]
+    ws.append([values.get(h, "") for h in headers])
+    out = io.BytesIO()
+    wb.save(out)
+    out.seek(0)
+    return out
+
+
+def test_filled_template_is_read_into_the_proposal_fields(client, world):   # noqa: F811
+    f = _filled_template(client, world, **{"Project Title": "Smart Attendance", "Description": "Face recognition.\n\nWorks offline.",
+                                           "Objectives": "- Detect faces\n- Mark attendance", "Difficulty Level": "Hard", "Duration": "4 weeks"})
+    r = client.post("/api/proposals/parse-template", headers=world["H"]["s1"], content_type="multipart/form-data", data={"file": (f, "filled.xlsx")})
+    assert r.status_code == 200
+    v = r.get_json()["data"]["values"]
+    assert v["title"] == "Smart Attendance" and v["difficulty"] == "hard" and v["estimated_duration"] == "4 weeks"
+    assert v["description"] == "<p>Face recognition.</p><p>Works offline.</p>"
+    assert v["objectives"] == "<ul><li>Detect faces</li><li>Mark attendance</li></ul>"
+    assert "Project description" in r.get_json()["data"]["filled"]
+    assert db.session.query(ProblemStatement).count() == 0            # nothing is saved by reading it
+
+
+def test_template_upload_rejects_bad_files_and_non_students(client, world):   # noqa: F811
+    H = world["H"]
+    post = lambda who, f, name: client.post("/api/proposals/parse-template", headers=H[who], content_type="multipart/form-data", data={"file": (f, name)})
+    assert post("s1", io.BytesIO(b"hello"), "x.txt").status_code == 422
+    assert post("s1", _filled_template(client, world), "empty.xlsx").status_code == 422        # no filled row
+    assert client.post("/api/proposals/parse-template", headers=H["s1"]).status_code == 422     # no file
+    wb = Workbook()
+    wb.active.append(["Foo", "Bar"])
+    wb.active.append(["1", "2"])
+    out = io.BytesIO()
+    wb.save(out)
+    out.seek(0)
+    assert post("s1", out, "other.xlsx").status_code == 422                                    # not the template
+    assert post("lead", _filled_template(client, world, **{"Project Title": "T"}), "f.xlsx").status_code == 403
+
+
+def test_typed_proposal_downloads_as_a_pdf(client, world):   # noqa: F811
+    r = client.post("/api/proposals/pdf", headers=world["H"]["s1"],
+                    json={"title": "Smart Attendance", "difficulty": "hard", "description": "<p>Face <b>recognition</b></p><script>x</script>",
+                          "objectives": "<ul><li>One</li><li>Two</li></ul>"})
+    assert r.status_code == 200 and r.mimetype == "application/pdf" and r.data.startswith(b"%PDF")
+    assert "Smart_Attendance.pdf" in r.headers["Content-Disposition"]
+    assert client.post("/api/proposals/pdf", headers=world["H"]["s1"], json={"difficulty": "impossible"}).status_code == 422
+    assert client.post("/api/proposals/pdf", headers=world["H"]["lead"], json={"title": "x"}).status_code == 403
+
+
+def test_submitted_proposal_pdf_is_scoped(client, world):   # noqa: F811
+    H = world["H"]
+    sub = client.post("/api/proposals", headers=H["s1"], content_type="multipart/form-data",
+                      data={"title": "Idea", "file": (io.BytesIO(PDF), "p.pdf"),
+                            "details": json.dumps({"description": "<p>Typed text</p>", "difficulty": "easy"})})
+    assert sub.status_code == 201, sub.get_json()
+    pid = sub.get_json()["data"]["id"]
+    for who in ("s1", "m1", "lead", "admin"):
+        r = client.get(f"/api/proposals/{pid}/pdf", headers=H[who])
+        assert r.status_code == 200 and r.data.startswith(b"%PDF"), who
+    assert client.get(f"/api/proposals/{pid}/pdf").status_code == 401
+    assert client.get("/api/proposals/9999/pdf", headers=H["s1"]).status_code == 404

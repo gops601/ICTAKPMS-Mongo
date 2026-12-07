@@ -231,7 +231,7 @@ def assign_domain_mentors(batch_id):
     on_batch = {l.mentor_id for l in db.session.query(BatchMentor).filter_by(batch_id=batch.id, is_active=True)}
     active = db.select(User.id).where(User.is_active.is_(True))
     pool = db.session.query(Mentor).filter(Mentor.domain_id == batch.domain_id, Mentor.user_id.in_(active)).all()
-    added = [m for m in pool if m.id not in on_batch and (not batch.is_internship or m.mentor_type == "industry")]
+    added = [m for m in pool if m.id not in on_batch]
     for m in added:
         project_service.assign_batch_mentor(batch, m, user)
     audit(user.id, "batch.mentor_assign_domain", "batch", batch.id, {"assigned": [m.id for m in added]})

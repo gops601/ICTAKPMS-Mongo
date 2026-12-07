@@ -39,7 +39,7 @@ function MentorsTab({ batch, canManage }) {
   const open = async (type, mentor) => {
     setDialog({ type, mentor }); setPick(''); setDialogError('')
     if (type !== 'remove') {
-      try { setPool((await userService.mentors({ per_page: 100, for_domain: admin ? undefined : batch.domain?.id, mentor_type: batch.kind === 'internship' ? 'industry' : undefined })).items.filter((m) => m.is_active)) } catch (e) { setDialogError(errorMessage(e)) }
+      try { setPool((await userService.mentors({ per_page: 100, for_domain: admin ? undefined : batch.domain?.id })).items.filter((m) => m.is_active)) } catch (e) { setDialogError(errorMessage(e)) }
     }
   }
   const run = async () => {

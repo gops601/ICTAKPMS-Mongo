@@ -19,7 +19,7 @@ export default function AddBatchMentorsModal({ batch, admin, onClose, onDone }) 
     (async () => {
       try {
         const [all, current] = await Promise.all([
-          userService.mentors({ per_page: 100, for_domain: admin ? undefined : batch.domain?.id, mentor_type: batch.kind === 'internship' ? 'industry' : undefined }),
+          userService.mentors({ per_page: 100, for_domain: admin ? undefined : batch.domain?.id }),
           batchMentorService.list(batch.id),
         ])
         const on = new Set(current.map((m) => m.id))
