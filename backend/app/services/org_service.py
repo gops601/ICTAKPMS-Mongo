@@ -198,11 +198,12 @@ def get_batch_or_404(batch_id):
     return b
 
 
-def validate_batch_data(ou, data, existing=None):
+def validate_batch_data(ou, data, existing=None, may_be_blank=()):
     """Validate a batch payload against the OU's configured fields.
 
     Returns (clean, errors). `errors` maps field name -> message; `clean` is None when invalid.
     Shared by the create/update API and the bulk importer so rules cannot drift.
+    `may_be_blank` lists required field keys that may be left empty (used for batches pushed by another portal).
     """
     errors, clean = {}, {}
     code = (data.get("code") or "").strip()
@@ -220,6 +221,10 @@ def validate_batch_data(ou, data, existing=None):
     if mode not in ("online", "offline"):
         errors["mode"] = "Mode must be online (4 weeks) or offline (3 weeks)"
     clean["mode"] = mode
+    kind = str(data.get("kind") or (existing.kind if existing else None) or "project").strip().lower()
+    if kind not in ("project", "internship"):
+        errors["kind"] = "Type must be project or internship"
+    clean["kind"] = kind
 
     domain = None
     if data.get("domain_id"):
@@ -258,7 +263,10 @@ def validate_batch_data(ou, data, existing=None):
     for unknown in set(incoming) - known:
         errors[f"details.{unknown}"] = "Unknown field for this OU"
     for f in fields:
-        value, err = validate_custom_value(f, incoming.get(f.field_key))
+        raw = incoming.get(f.field_key)
+        if f.field_key in may_be_blank and raw in (None, ""):
+            continue
+        value, err = validate_custom_value(f, raw)
         if err:
             errors[f"details.{f.field_key}"] = err
         elif value is not None:
@@ -288,19 +296,19 @@ def new_batch_code(ou, mode="online"):
     return next_scoped_id(ou.code, mode if mode in ("online", "offline") else "online", Batch.code)
 
 
-def create_batch(data):
+def create_batch(data, may_be_blank=()):
     # The batch ID is typed by the admin / lead (required, unique); it never changes afterwards.
     ou = get_ou(data["ou_id"])
     if not ou.is_active:
         raise AppError("Cannot create a batch under an inactive OU", 422)
-    clean, errors = validate_batch_data(ou, data)
+    clean, errors = validate_batch_data(ou, data, may_be_blank=may_be_blank)
     if errors:
         raise AppError("Validation failed", 422, errors)
     return build_batch(ou, clean)
 
 
 def build_batch(ou, clean):
-    batch = Batch(code=clean["code"], name=clean["name"], ou_id=ou.id, domain_id=clean["domain_id"], subdomain_id=clean.get("subdomain_id"), mode=clean.get("mode", "online"),
+    batch = Batch(code=clean["code"], name=clean["name"], ou_id=ou.id, domain_id=clean["domain_id"], subdomain_id=clean.get("subdomain_id"), mode=clean.get("mode", "online"), kind=clean.get("kind", "project"),
                   start_date=clean["start_date"], end_date=clean["end_date"],
                   project_start_date=clean["start_date"], project_end_date=clean["end_date"])
     db.session.add(batch)
@@ -314,7 +322,7 @@ def update_batch(batch, data):
     if data.get("ou_id") and data["ou_id"] != batch.ou_id:
         raise AppError("A batch's OU cannot be changed after creation", 422)
     merged = {"code": batch.code, "name": batch.name, "domain_id": batch.domain_id, "subdomain_id": batch.subdomain_id, "mode": batch.mode,
-              "start_date": batch.start_date, "end_date": batch.end_date,
+              "kind": "internship" if batch.is_internship else "project", "start_date": batch.start_date, "end_date": batch.end_date,
               "details": {d.field.field_key: d.value for d in batch.ou_details}}
     merged.update({k: v for k, v in data.items() if k in merged and k != "details"})
     if "details" in data:
@@ -327,6 +335,14 @@ def update_batch(batch, data):
         if db.session.query(Project.id).filter_by(batch_id=batch.id).first():
             raise AppError("The batch already has projects, so it cannot switch between online and offline (their review plan is fixed).", 409)
         batch.mode = clean["mode"]
+    if clean["kind"] != (batch.kind or "project"):
+        from app.models import BatchMentor, Mentor
+        if clean["kind"] == "internship":
+            internal = (db.session.query(BatchMentor).join(Mentor, Mentor.id == BatchMentor.mentor_id)
+                        .filter(BatchMentor.batch_id == batch.id, BatchMentor.is_active.is_(True), Mentor.mentor_type != "industry").first())
+            if internal:
+                raise AppError("Remove the internal mentors from this batch first: an internship batch can only have external mentors.", 409)
+        batch.kind = clean["kind"]
     batch.code, batch.name, batch.domain_id = clean["code"], clean["name"], clean["domain_id"]
     batch.subdomain_id = clean["subdomain_id"]
     batch.start_date, batch.end_date = clean["start_date"], clean["end_date"]

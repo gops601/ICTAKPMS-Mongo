@@ -45,6 +45,14 @@ def get_project_or_404(project_id):
     return p
 
 
+EXTERNAL_ONLY = "Internship batches can only have external mentors (from outside ICT)."
+
+
+def _require_external(batch, mentor):
+    if batch.is_internship and mentor.mentor_type != "industry":
+        raise AppError(EXTERNAL_ONLY, 422, {"mentor_id": "Only external mentors can be added to an internship"})
+
+
 def _eligible_batch_mentor(batch, mentor_id):
     link = db.session.query(BatchMentor).filter_by(batch_id=batch.id, mentor_id=mentor_id, is_active=True).first()
     if not link:
@@ -67,7 +75,7 @@ def clean_project_type(batch, project_type):
     return project_type
 
 
-def allocate(batch, items, actor, mentor_id=None, start_date=None, project_type=None, allow_existing=False):
+def allocate(batch, items, actor, mentor_id=None, start_date=None, project_type=None, allow_existing=False, srs_required=None):
     """Allocate problem statements to students/teams. All-or-nothing; returns the created projects.
 
     allow_existing=True is used when a mentor approves a student's own proposal: a student may run several projects,
@@ -89,6 +97,8 @@ def allocate(batch, items, actor, mentor_id=None, start_date=None, project_type=
         raise AppError("The project start date must be before the batch's project end date", 422,
                        {"start_date": f"Must be before {end.isoformat()}"})
     mentor = _eligible_batch_mentor(batch, mentor_id) if mentor_id else None
+    if srs_required is None:           # internships default to no SRS; the domain lead can switch it on later
+        srs_required = not batch.is_internship
     project_type = clean_project_type(batch, project_type)
 
     all_ids = [sid for it in items for sid in it["student_ids"]]
@@ -132,20 +142,21 @@ def allocate(batch, items, actor, mentor_id=None, start_date=None, project_type=
         groups = [it["student_ids"]] if it.get("team") else [[sid] for sid in it["student_ids"]]
         planned += [(ps, [students[i] for i in group]) for group in groups]
 
-    created = _create_projects(batch, planned, actor, mentor, start, end, project_type)
+    created = _create_projects(batch, planned, actor, mentor, start, end, project_type, srs_required)
     if not allow_existing:
         proposal_service.withdraw_pending(all_ids)
     _notify_allocation(batch, created, planned, mentor)
     return created
 
 
-def _create_projects(batch, planned, actor, mentor, start, end=None, project_type=None):
+def _create_projects(batch, planned, actor, mentor, start, end=None, project_type=None, srs_required=True):
     prefix = scoped_prefix(batch.ou.code, batch.mode)
     number = highest_scoped_number(prefix, Project.code)
     weeks = weeks_for(batch.mode)
     projects = [Project(code=f"{prefix}{number + i:04d}", batch_id=batch.id, problem_statement_id=ps.id,
                         mentor_id=mentor.id if mentor else None, title=ps.title, stage="allocated", start_date=start,
-                        project_type=project_type, target_end_date=end or start + timedelta(weeks=weeks))
+                        project_type=project_type, srs_required=bool(srs_required),
+                        target_end_date=end or start + timedelta(weeks=weeks))
                 for i, (ps, _) in enumerate(planned, 1)]
     db.session.add_all(projects)
     db.session.flush()
@@ -171,8 +182,10 @@ def _notify_allocation(batch, projects, planned, mentor):
     leads = domain_lead_user_ids(batch.domain_id)
     for p, (_, members) in zip(projects, planned):
         due = f" (by {p.start_date + timedelta(weeks=1):%d %b %Y})" if p.start_date else ""
+        todo = ("Submit your SRS and GitHub repository link" if p.srs_required is not False
+                else "The SRS is optional; add your GitHub repository link")
         notify({s.user_id for s in members}, "project_allocated", "Project allocated",
-               f"You have been allocated “{p.title}”. Submit your SRS and GitHub repository link within the first week{due}.",
+               f"You have been allocated “{p.title}”. {todo} within the first week{due}.",
                "/student/project")
         notify(mentors, "project_allocated", "New project allocated",
                f"“{p.title}” was allocated in batch {batch.code}.", f"/projects/{p.id}")
@@ -229,7 +242,7 @@ def projects_with_mentor(batch_id, mentor_id):
             .filter(db.or_(Project.mentor_id == mentor_id, Project.id.in_(extra))).all())
 
 
-def set_project_mentors(project, mentor_ids, actor, reason=None):
+def set_project_mentors(project, mentor_ids, actor, reason=None, srs_required=None):
     """Assign one or more mentors to a project (replaces the list); an empty list falls back to the batch's mentors.
 
     Domain leads choose among the batch's mentors; an administrator may choose any active mentor. Mentors who
@@ -238,7 +251,12 @@ def set_project_mentors(project, mentor_ids, actor, reason=None):
     previous = mentor_user_ids(project)
     ids = list(dict.fromkeys(mentor_ids or []))
     mentors = [_any_active_mentor(i) if actor.role_name == "admin" else _eligible_batch_mentor(project.batch, i) for i in ids]
+    for m in mentors:
+        _require_external(project.batch, m)
     reason = (reason or "").strip() or None
+    if srs_required is not None:        # the domain lead decides here whether the SRS is mandatory (changeable later)
+        from app.services import srs_service
+        srs_service.set_srs_required(project, srs_required, actor)
     _store_mentors(project, [m.id for m in mentors])
     names = ", ".join(m.user.name for m in mentors)
     note = (f"Mentors set: {names}" if mentors else "Mentor override cleared") + (f" ({reason})" if reason else "")
@@ -265,6 +283,7 @@ def set_project_mentor(project, mentor_id, actor, reason=None):
 def assign_batch_mentor(batch, mentor, actor):
     if not mentor.user.is_active:
         raise AppError("That mentor's account is inactive", 422)
+    _require_external(batch, mentor)
     if actor.role_name != "admin" and mentor.domain_id and batch.domain_id and mentor.domain_id != batch.domain_id:
         leads_it = db.session.query(DomainLead.id).filter_by(user_id=mentor.user_id, domain_id=batch.domain_id).first()
         if not leads_it:                      # a domain lead is a mentor of every domain they lead

@@ -79,6 +79,7 @@ class BatchSchema(_Base):
     domain_id = fields.Integer(required=True)
     subdomain_id = fields.Integer(load_default=None, allow_none=True)
     mode = fields.String(load_default="online", validate=validate.OneOf(["online", "offline"]))   # online = 4 weeks, offline = 3 weeks
+    kind = fields.String(load_default="project", validate=validate.OneOf(["project", "internship"]))
     start_date = fields.String(allow_none=True)
     end_date = fields.String(allow_none=True)
     details = fields.Dict(keys=fields.String(), values=fields.Raw(allow_none=True), load_default=dict)
@@ -92,6 +93,7 @@ class BatchUpdateSchema(_Base):
     domain_id = fields.Integer()
     subdomain_id = fields.Integer(allow_none=True)
     mode = fields.String(validate=validate.OneOf(["online", "offline"]))
+    kind = fields.String(validate=validate.OneOf(["project", "internship"]))
     start_date = fields.String(allow_none=True)
     end_date = fields.String(allow_none=True)
     details = fields.Dict(keys=fields.String(), values=fields.Raw(allow_none=True))
@@ -189,7 +191,7 @@ def domain_to_dict(d, counts=None):
 
 
 def batch_to_dict(b, student_count=None, details=True):
-    out = {"id": b.id, "code": b.code, "name": b.name, "status": b.status, "mode": b.mode, "total_weeks": 3 if b.mode == "offline" else 4,
+    out = {"id": b.id, "code": b.code, "name": b.name, "status": b.status, "mode": b.mode, "kind": "internship" if b.is_internship else "project", "kind_label": "Internship" if b.is_internship else "Project", "total_weeks": 3 if b.mode == "offline" else 4,
            "ou": {"id": b.ou.id, "name": b.ou.name, "code": b.ou.code}, "domain": {"id": b.domain.id, "name": b.domain.name} if b.domain else None,
            "subdomain": {"id": b.subdomain.id, "name": b.subdomain.name} if b.subdomain else None,
            "start_date": _iso(b.start_date), "end_date": _iso(b.end_date),

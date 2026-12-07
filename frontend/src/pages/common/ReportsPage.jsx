@@ -10,7 +10,7 @@ import Spinner from '../../components/Spinner'
 
 const STAGES = [['allocated', 'Project Allocated'], ['srs_preparation', 'SRS Preparation'], ['srs_submitted', 'SRS Submitted'], ['srs_under_review', 'SRS Under Review'],
   ['srs_changes_requested', 'SRS Changes Requested'], ['srs_approved', 'SRS Approved'], ['implementation', 'Implementation'], ['final_evaluation', 'Final Evaluation'], ['completed', 'Completed']]
-const FILTER_LABEL = { ou_id: 'OU', domain_id: 'Domain', batch_id: 'Batch', stage: 'Stage', week: 'Week', status: 'Review status' }
+const FILTER_LABEL = { ou_id: 'OU', domain_id: 'Domain', batch_id: 'Batch', kind: 'Type', stage: 'Stage', week: 'Week', status: 'Review status' }
 const REVIEW_STATUS = [['pending', 'Pending'], ['draft', 'In progress'], ['reopened', 'Under revision'], ['submitted', 'Submitted']]
 
 /** Pick a report, narrow it with filters, preview it, and export the complete (scoped) result as CSV or Excel. */
@@ -132,6 +132,7 @@ export default function ReportsPage({ title = 'Reports' }) {
         <div className="flex flex-wrap gap-3">
           {current?.filters.includes('ou_id') && options.ou_id.length > 0 && select('ou_id', options.ou_id.map((o) => [o.value, o.label]), 'All OUs')}
           {current?.filters.includes('domain_id') && options.domain_id.length > 0 && select('domain_id', options.domain_id.map((o) => [o.value, o.label]), 'All domains')}
+          {current?.filters.includes('kind') && select('kind', [['project', 'Projects'], ['internship', 'Internships']], 'Projects & internships')}
           {current?.filters.includes('batch_id') && select('batch_id', options.batch_id.map((o) => [o.value, o.label]), 'All batches')}
           {current?.filters.includes('stage') && select('stage', STAGES, 'Any stage')}
           {current?.filters.includes('week') && select('week', [1, 2, 3, 4].map((w) => [w, `Week ${w}`]), 'All weeks')}

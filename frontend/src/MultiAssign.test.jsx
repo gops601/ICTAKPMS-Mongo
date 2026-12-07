@@ -35,7 +35,7 @@ describe('assign mentors from the project list', () => {
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Mia Mentor' }))
     await userEvent.click(screen.getByRole('checkbox', { name: 'Max Mentor' }))
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^save$/i }))
-    await waitFor(() => expect(svc.projectService.setMentors).toHaveBeenCalledWith(7, [9, 10], ''))
+    await waitFor(() => expect(svc.projectService.setMentors).toHaveBeenCalledWith(7, [9, 10], '', true))
   })
 
   it('is not offered to mentors', async () => {

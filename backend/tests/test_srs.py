@@ -391,3 +391,77 @@ def test_srs_can_be_submitted_as_a_link(client, world):
     sub = r.get_json()["data"]["submissions"][0]
     assert sub["file"]["url"] == url and sub["version"] == 1
     assert client.get(f"/api/srs/submissions/{sub['id']}/download", headers=world["H"]["s1"]).status_code == 409
+
+
+# ------------------------------------------------------------- optional SRS
+def set_required(client, world, who, project, required):
+    return client.patch(f"/api/projects/{project.id}/settings", headers=world["H"][who], json={"srs_required": required})
+
+
+def test_srs_required_by_default_and_cannot_be_skipped(client, world):
+    p = world["p1"]
+    d = client.get(f"/api/projects/{p.id}", headers=world["H"]["s1"]).get_json()["data"]
+    assert d["srs_required"] is True
+    r = client.post(f"/api/projects/{p.id}/transition", headers=world["H"]["s1"], json={"to": "implementation"})
+    assert r.status_code == 409 and "SRS must be approved" in r.get_json()["error"]["message"]
+    assert all(a["to"] != "implementation" for a in d.get("available_actions", []))
+
+
+def test_domain_lead_makes_srs_optional_while_assigning_mentor(client, world):
+    p = world["p1"]
+    m1 = db.session.query(Mentor).filter_by(user_id=world["m1u"].id).one()
+    r = client.put(f"/api/projects/{p.id}/mentors", headers=world["H"]["la"], json={"mentor_ids": [m1.id], "srs_required": False})
+    assert r.status_code == 200 and r.get_json()["data"]["srs_required"] is False
+    assert r.get_json()["data"]["srs_status"] == "not_required"
+    t = client.post(f"/api/projects/{p.id}/transition", headers=world["H"]["s1"], json={"to": "implementation"})
+    assert t.status_code == 200 and t.get_json()["data"]["stage"] == "implementation"
+    assert t.get_json()["data"]["implementation_unlocked"] is True
+
+
+def test_srs_requirement_can_be_changed_later_and_students_cannot(client, world):
+    p = world["p1"]
+    assert set_required(client, world, "s1", p, False).status_code == 403
+    assert set_required(client, world, "lb", p, False).status_code in (403, 404)       # other domain's lead
+    assert set_required(client, world, "la", p, False).status_code == 200
+    assert set_required(client, world, "la", p, True).status_code == 200
+    r = client.post(f"/api/projects/{p.id}/transition", headers=world["H"]["s1"], json={"to": "implementation"})
+    assert r.status_code == 409                                                       # required again
+
+
+def test_optional_srs_does_not_block_progress_or_flag_delay(client, world):
+    p = world["p1"]
+    set_required(client, world, "la", p, False)
+    db.session.expire_all()
+    proj = db.session.get(Project, p.id)
+    proj.start_date = date.today() - timedelta(weeks=3)
+    db.session.commit()
+    d = client.get(f"/api/projects/{p.id}", headers=world["H"]["la"]).get_json()["data"]
+    assert not any("SRS" in x for x in d["delay_reasons"])
+    assert d["progress"] >= 20
+
+
+# ------------------------------------------------------------- internship batches
+def test_internship_batch_takes_external_mentors_only(client, world):
+    batch = db.session.get(Batch, world["batch"].id)
+    batch.kind = "internship"
+    ext_user = db.session.query(Mentor).filter_by(user_id=world["m1u"].id).one()
+    m2 = db.session.query(Mentor).filter(Mentor.id != ext_user.id).first()
+    db.session.commit()
+    r = client.post(f"/api/batches/{batch.id}/mentors", headers=world["H"]["la"], json={"mentor_id": m2.id})
+    assert r.status_code == 422 and "external" in r.get_json()["error"]["message"].lower()
+    m2.mentor_type = "industry"
+    db.session.commit()
+    assert client.post(f"/api/batches/{batch.id}/mentors", headers=world["H"]["la"], json={"mentor_id": m2.id}).status_code == 201
+
+
+def test_kind_filters_and_tag(client, world):
+    batch = db.session.get(Batch, world["batch"].id)
+    d = client.get("/api/batches?kind=internship", headers=world["H"]["admin"]).get_json()["data"]
+    assert d == []
+    batch.kind = "internship"
+    db.session.commit()
+    d = client.get("/api/batches?kind=internship", headers=world["H"]["admin"]).get_json()["data"]
+    assert [b["kind"] for b in d] == ["internship"]
+    assert client.get("/api/batches?kind=project", headers=world["H"]["admin"]).get_json()["data"] == []
+    p = client.get("/api/projects?kind=internship", headers=world["H"]["admin"]).get_json()["data"]
+    assert p and all(x["kind"] == "internship" for x in p)

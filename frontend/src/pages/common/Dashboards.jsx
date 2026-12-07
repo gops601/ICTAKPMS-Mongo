@@ -14,27 +14,28 @@ import FirstWeekCard from '../../components/FirstWeekCard'
 
 const fmtDate = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString() : '—')
 
-function useDashboard(batchId) {
+function useDashboard(batchId, kind) {
   const [state, setState] = useState({ data: null, error: '' })
   useEffect(() => {
     let live = true
-    dashboardService.get(batchId ? { batch_id: batchId } : undefined)
+    dashboardService.get(batchId || kind ? { batch_id: batchId || undefined, kind: kind || undefined } : undefined)
       .then((data) => live && setState({ data, error: '' })).catch((e) => live && setState({ data: null, error: errorMessage(e) }))
     return () => { live = false }
-  }, [batchId])
+  }, [batchId, kind])
   return state
 }
 
 /** `filterable` dashboards (admin, domain lead, mentor) get a batch selector; the API enforces what each role may pick. */
 function Shell({ title, subtitle, filterable = false, children }) {
   const [batchId, setBatchId] = useState('')
-  const { data, error } = useDashboard(batchId)
+  const [kind, setKind] = useState('')
+  const { data, error } = useDashboard(batchId, kind)
   // The header (and its batch selector) stays mounted across loads so the selection and option list persist.
   return (
     <div className="space-y-5">
       <WelcomeBanner />
       <PageHeader title={title} subtitle={batchId ? `${subtitle} (filtered to the selected batch)` : subtitle}
-        actions={filterable ? <BatchFilter value={batchId} onChange={setBatchId} /> : null} />
+        actions={filterable ? <div className="flex flex-wrap gap-2"><select className="input !w-auto" aria-label="Filter by type" value={kind} onChange={(e) => setKind(e.target.value)}><option value="">Projects & internships</option><option value="project">Projects</option><option value="internship">Internships</option></select><BatchFilter value={batchId} onChange={setBatchId} /></div> : null} />
       {error ? <Alert>{error}</Alert> : !data ? <Spinner /> : children(data)}
     </div>
   )

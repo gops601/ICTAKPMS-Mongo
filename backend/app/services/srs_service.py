@@ -21,7 +21,7 @@ DECISIONS = {
     "reject": ("rejected", "rejected", "srs_changes_requested"),  # rejected SRS must be resubmitted
 }
 REMARKS_REQUIRED = ("request_changes", "reject")
-LABELS = {"not_submitted": "Not Submitted", "submitted": "Submitted", "under_review": "Under Review",
+LABELS = {"not_required": "Not Required", "not_submitted": "Not Submitted", "submitted": "Submitted", "under_review": "Under Review",
           "changes_requested": "Changes Requested", "approved": "Approved"}
 
 
@@ -35,8 +35,9 @@ def srs_status(project):
     order = lifecycle.ORDER[project.stage]
     if order >= lifecycle.ORDER["srs_approved"]:
         return "approved"
+    default = "not_submitted" if lifecycle.srs_required(project) else "not_required"
     return {"srs_submitted": "submitted", "srs_under_review": "under_review",
-            "srs_changes_requested": "changes_requested"}.get(project.stage, "not_submitted")
+            "srs_changes_requested": "changes_requested"}.get(project.stage, default)
 
 
 def latest_submission(project_id, for_update=False):
@@ -46,6 +47,18 @@ def latest_submission(project_id, for_update=False):
 
 def implementation_unlocked(project):
     return lifecycle.ORDER[project.stage] >= lifecycle.ORDER["srs_approved"]
+
+
+def set_srs_required(project, required, actor):
+    """Domain lead / admin switch: is the SRS a mandatory step for this project? Can be changed at any time."""
+    required = bool(required)
+    if lifecycle.srs_required(project) == required:
+        return project
+    project.srs_required = required
+    lifecycle.log_activity(project.id, actor.id, "settings.srs_required", {"required": required})
+    notify(member_user_ids(project) | mentor_user_ids(project), "srs_requirement_changed", "SRS requirement changed",
+           f"The SRS is now {'required' if required else 'optional'} for “{project.title}”.", f"/projects/{project.id}")
+    return project
 
 
 def first_week_due(project):

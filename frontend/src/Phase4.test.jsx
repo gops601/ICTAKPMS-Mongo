@@ -183,7 +183,7 @@ describe('project view', () => {
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Max Mentor' }))
     await userEvent.click(screen.getByRole('checkbox', { name: 'Mia Mentor' }))
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^save$/i }))
-    expect(svc.projectService.setMentors).toHaveBeenCalledWith(7, expect.arrayContaining([9, 10]), '')
+    expect(svc.projectService.setMentors).toHaveBeenCalledWith(7, expect.arrayContaining([9, 10]), '', true)
     expect(svc.batchMentorService.list).toHaveBeenCalled()      // leads are limited to the batch's mentors
   })
 
@@ -199,7 +199,7 @@ describe('project view', () => {
     await userEvent.click(outside)
     await userEvent.type(screen.getByLabelText(/reason/i), 'Workload balance')
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^save$/i }))
-    expect(svc.projectService.setMentors).toHaveBeenCalledWith(7, expect.arrayContaining([11]), 'Workload balance')
+    expect(svc.projectService.setMentors).toHaveBeenCalledWith(7, expect.arrayContaining([11]), 'Workload balance', true)
   })
 
   it('no longer has a mentor board-editing toggle (mentors always change the board)', async () => {
@@ -275,7 +275,7 @@ describe('allocation page', () => {
     await userEvent.click(screen.getByRole('button', { name: /^allocate$/i }))
     await waitFor(() => expect(svc.projectService.allocate).toHaveBeenCalled())
     expect(svc.projectService.allocate.mock.calls[0][0]).toEqual({
-      batch_id: 2, mentor_id: 9, start_date: null,
+      batch_id: 2, mentor_id: 9, start_date: null, srs_required: true,
       items: [{ problem_statement_id: 3, student_ids: [1, 2], team: true }],
     })
     expect(await screen.findByText('Batch page')).toBeInTheDocument()

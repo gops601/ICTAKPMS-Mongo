@@ -9,6 +9,7 @@ import Alert from './Alert'
 import Spinner from './Spinner'
 import StatusBadge from './StatusBadge'
 import { ProgressBar, StageBadge } from './ProjectBadges'
+import KindBadge from './KindBadge'
 import GithubPanel from './GithubPanel'
 import FirstWeekCard from './FirstWeekCard'
 import FeedbackPanel from './FeedbackPanel'
@@ -24,7 +25,7 @@ const STAGE_LABEL = {
 const REOPEN_TARGETS = ['srs_preparation', 'implementation', 'final_evaluation']
 const ACTION_HELP = {
   srs_preparation: 'Start preparing the SRS document.',
-  implementation: 'Begin implementation (SRS is approved).',
+  implementation: 'Begin implementation.',
   final_evaluation: 'Move to the final evaluation.',
   completed: 'Mark the project as completed.',
 }
@@ -103,7 +104,7 @@ export default function ProjectView({ id }) {
         <div className="flex flex-wrap items-center gap-2">
           {project.is_delayed && <StatusBadge tone="red">Delayed</StatusBadge>}
           {project.project_type_label && <StatusBadge tone="blue">{project.project_type_label}</StatusBadge>}
-          <StageBadge stage={project.stage} label={project.stage_label} />
+          <KindBadge kind={project.kind} /> <StageBadge stage={project.stage} label={project.stage_label} />
           {project.total_weeks && <StatusBadge tone="grey">{project.mode === 'offline' ? 'Offline' : 'Online'} · {project.total_weeks} weeks</StatusBadge>}
           {project.is_closed && <StatusBadge tone="grey"><span className="inline-flex items-center gap-1"><Lock className="h-3 w-3" />Closed</span></StatusBadge>}
           {role === 'admin' && <button className="btn-danger" onClick={() => { setModalError(''); setModal('delete') }}><Trash2 className="h-4 w-4" />Delete</button>}
@@ -188,9 +189,9 @@ export default function ProjectView({ id }) {
           <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">SRS</h2>
           <div className="mt-1 flex items-center gap-2 text-sm">
             <StatusBadge tone={{ approved: 'green', submitted: 'blue', under_review: 'orange', changes_requested: 'red' }[project.srs_status] || 'grey'}>
-              {{ not_submitted: 'Not Submitted', submitted: 'Submitted', under_review: 'Under Review', changes_requested: 'Changes Requested', approved: 'Approved' }[project.srs_status]}
+              {{ not_required: 'Optional', not_submitted: 'Not Submitted', submitted: 'Submitted', under_review: 'Under Review', changes_requested: 'Changes Requested', approved: 'Approved' }[project.srs_status]}
             </StatusBadge>
-            <span className="text-slate-500">{project.implementation_unlocked ? 'Implementation unlocked' : 'Implementation locked until SRS approval'}</span>
+            <span className="text-slate-500">{project.implementation_unlocked ? 'Implementation unlocked' : project.srs_required === false ? 'SRS not required – start implementation any time' : 'Implementation locked until SRS approval'}</span>
           </div>
         </div>
         <Link className="btn-secondary" to={`/srs/${project.id}`}>{role === 'student' ? 'Open SRS' : 'View SRS'}</Link>
@@ -199,7 +200,7 @@ export default function ProjectView({ id }) {
       <div className="card flex flex-wrap items-center justify-between gap-3" aria-label="Scrum summary">
         <div>
           <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Scrum board</h2>
-          <p className="mt-1 text-sm text-slate-500">{project.implementation_unlocked ? 'Plan and track development tasks.' : 'Unlocks once the SRS is approved.'}</p>
+          <p className="mt-1 text-sm text-slate-500">{project.implementation_unlocked ? 'Plan and track development tasks.' : project.srs_required === false ? 'Unlocks when implementation starts.' : 'Unlocks once the SRS is approved.'}</p>
         </div>
         <Link className="btn-secondary" to={`/scrum/${project.id}`}>Open board</Link>
       </div>

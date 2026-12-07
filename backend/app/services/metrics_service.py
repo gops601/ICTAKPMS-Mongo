@@ -84,7 +84,8 @@ def project_metrics(projects, today=None):
         due_reviews = sum(1 for _, s, d in rv if s != "submitted" and d and d <= today)
         t = tasks[p.id]
         done = 0.0
-        if order >= _APPROVED:
+        needs_srs = lifecycle.srs_required(p)
+        if order >= _APPROVED or not needs_srs:      # an optional SRS cannot hold progress back
             done += w["srs"]
         if p.id in github:
             done += w["github"]
@@ -99,9 +100,9 @@ def project_metrics(projects, today=None):
             if overdue_reviews:
                 reasons.append(f"{overdue_reviews} weekly review(s) overdue")
             if p.start_date and p.start_date + timedelta(weeks=1) < today:       # both are due in week 1
-                if order < _SUBMITTED:
+                if needs_srs and order < _SUBMITTED:
                     reasons.append("SRS not submitted in week 1")
-                elif order < _APPROVED:
+                elif needs_srs and order < _APPROVED:
                     reasons.append("SRS not approved after week 1")
                 if p.id not in github:
                     reasons.append("GitHub repository not added in week 1")

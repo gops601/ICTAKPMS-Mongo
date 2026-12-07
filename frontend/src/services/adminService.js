@@ -147,14 +147,15 @@ export const proposalService = {
   list: (params) => api.get('/proposals', { params }).then(withMeta),
   classmates: () => api.get('/proposals/classmates').then(d),
   reviewFromShelf: (psId, decision, remarks) => api.post(`/proposals/shelf/${psId}/review`, { decision, remarks }).then(d),
-  submit: (title, summary, file, datasets = [], subdomainId = null, dataSheet = null, projectMode = 'individual', members = []) => {
+  submit: (title, summary, file, datasets = [], subdomainId = null, dataSheet = null, projectMode = 'individual', members = [], details = null) => {
     const form = new FormData()
     form.append('title', title)
     if (summary) form.append('summary', summary)
     if (subdomainId) form.append('subdomain_id', subdomainId)
-    appendSource(form, file)
+    if (file) appendSource(form, file)
     datasets.forEach((item) => appendSource(form, item, 'datasets', 'dataset_links'))
     if (dataSheet) form.append('data_sheet', dataSheet)
+    if (details) form.append('details', JSON.stringify(details))
     if (projectMode === 'group') {
       form.append('project_mode', 'group')
       form.append('members', JSON.stringify(members))
@@ -183,9 +184,10 @@ export const projectService = {
   close: (id) => api.post(`/projects/${id}/close`).then(d),
   reopen: (id, to, reason) => api.post(`/projects/${id}/reopen`, { to, reason }).then(d),
   setMembers: (id, members, reason) => api.put(`/projects/${id}/members`, { members, reason: reason || null }).then(d),
-  setMentors: (id, mentor_ids, reason) => api.put(`/projects/${id}/mentors`, { mentor_ids, reason: reason || null }).then(d),
+  setMentors: (id, mentor_ids, reason, srs_required) => api.put(`/projects/${id}/mentors`, { mentor_ids, reason: reason || null, ...(srs_required === undefined ? {} : { srs_required }) }).then(d),
   setMentor: (id, mentor_id, reason) => api.put(`/projects/${id}/mentor`, { mentor_id, reason: reason || null }).then(d),
   remove: (id) => api.delete(`/projects/${id}`).then(d),
+  setSrsRequired: (id, srs_required) => api.patch(`/projects/${id}/settings`, { srs_required }).then(d),
   setBoardPermission: (id, mentor_can_edit_board) => api.patch(`/projects/${id}/settings`, { mentor_can_edit_board }).then(d),
   reassignProblem: (id, problem_statement_id) => api.post(`/projects/${id}/reassign-problem`, { problem_statement_id }).then(d),
 }

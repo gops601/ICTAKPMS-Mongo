@@ -13,7 +13,7 @@ export default function BatchFilter({ value, onChange, label = 'Batch', classNam
   return (
     <select className={`input !w-auto ${className}`} aria-label={`Filter by ${label.toLowerCase()}`} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">All batches</option>
-      {batches.map((b) => <option key={b.id} value={b.id}>{b.code} – {b.name}</option>)}
+      {batches.map((b) => <option key={b.id} value={b.id}>{b.code} – {b.name}{b.kind === 'internship' ? ' (Internship)' : ''}</option>)}
     </select>
   )
 }

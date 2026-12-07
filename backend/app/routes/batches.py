@@ -51,6 +51,8 @@ def list_batches():
         q = q.where(Batch.domain_id == a.get("domain_id", type=int))
     if a.get("status") in ("active", "closed"):
         q = q.where(Batch.status == a["status"])
+    if a.get("kind") in ("project", "internship"):      # batches saved before the field existed are projects
+        q = q.where(Batch.kind == "internship") if a["kind"] == "internship" else q.where(Batch.kind != "internship")
     if a.get("q"):
         like = f"%{a['q']}%"
         q = q.where(db.or_(Batch.name.like(like), Batch.code.like(like)))
@@ -229,7 +231,7 @@ def assign_domain_mentors(batch_id):
     on_batch = {l.mentor_id for l in db.session.query(BatchMentor).filter_by(batch_id=batch.id, is_active=True)}
     active = db.select(User.id).where(User.is_active.is_(True))
     pool = db.session.query(Mentor).filter(Mentor.domain_id == batch.domain_id, Mentor.user_id.in_(active)).all()
-    added = [m for m in pool if m.id not in on_batch]
+    added = [m for m in pool if m.id not in on_batch and (not batch.is_internship or m.mentor_type == "industry")]
     for m in added:
         project_service.assign_batch_mentor(batch, m, user)
     audit(user.id, "batch.mentor_assign_domain", "batch", batch.id, {"assigned": [m.id for m in added]})

@@ -22,6 +22,7 @@ class Project(TimestampMixin, db.Model):
     implementation_started_at = db.Column(db.DateTime)
     completed_at = db.Column(db.DateTime)
     mentor_can_edit_board = db.Column(db.Boolean, default=False, nullable=False)
+    srs_required = db.Column(db.Boolean, default=True, nullable=False)  # False (e.g. internships): SRS is optional, implementation can start straight away
     final_remarks = db.Column(db.Text)
     final_signed_off_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
     closed_at = db.Column(db.DateTime)  # a completed project is closed by its domain lead; reopening clears this

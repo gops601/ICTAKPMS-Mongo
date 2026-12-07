@@ -26,6 +26,8 @@ def dashboard():
     if batch_id and user.role_name != "student":
         ensure_batch_access(user, batch_id)
         filters["batch_id"] = batch_id
+    if request.args.get("kind") in ("project", "internship"):
+        filters["kind"] = request.args["kind"]
     return ok(dashboard_service.BUILDERS[user.role_name](user, filters))
 
 
@@ -39,7 +41,7 @@ def list_reports():
 def _filters():
     a = request.args
     ints = {k: a.get(k, type=int) for k in ("ou_id", "domain_id", "batch_id", "mentor_id", "week")}
-    return {**ints, "stage": a.get("stage"), "status": a.get("status")}
+    return {**ints, "stage": a.get("stage"), "status": a.get("status"), "kind": a.get("kind")}
 
 
 @bp.get("/reports/<report_type>")

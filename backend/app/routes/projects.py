@@ -7,7 +7,7 @@ from app.permissions import current_user, login_required, roles_required
 from app.permissions.scope import ensure_batch_access, ensure_project_access, scoped_projects
 from app.schemas.project import (AllocationSchema, ProjectMembersSchema, ProjectMentorSchema, ProjectMentorsSchema, ProjectSettingsSchema, ReassignProblemSchema,
                                  ReopenSchema, TransitionSchema, project_to_dict, timeline)
-from app.services import lifecycle, project_service
+from app.services import lifecycle, project_service, srs_service
 from app.services.metrics_service import project_metrics
 from app.utils.audit import audit
 from app.utils.errors import AppError, Forbidden
@@ -25,7 +25,8 @@ MANAGERS = ("admin", "domain_lead")
 def allocate(data):
     user = current_user()
     batch = ensure_batch_access(user, data["batch_id"])
-    projects = project_service.allocate(batch, data["items"], user, data["mentor_id"], data["start_date"], data["project_type"])
+    projects = project_service.allocate(batch, data["items"], user, data["mentor_id"], data["start_date"], data["project_type"],
+                                       srs_required=data["srs_required"])
     audit(user.id, "project.allocate", "batch", batch.id, {"projects": len(projects)})
     db.session.commit()
     db.session.prefetch(projects, "batch.ou", "batch.domain", "problem_statement", "members.student.user")
@@ -50,6 +51,9 @@ def list_projects():
         q = q.where(Project.project_type == a["project_type"])
     if a.get("domain_id", type=int):
         q = q.where(Project.batch_id.in_(db.select(Batch.id).where(Batch.domain_id == a.get("domain_id", type=int))))
+    if a.get("kind") in ("project", "internship"):
+        internship = db.select(Batch.id).where(Batch.kind == "internship")
+        q = q.where(Project.batch_id.in_(internship)) if a["kind"] == "internship" else q.where(Project.batch_id.notin_(internship))
     if a.get("q"):
         like = f"%{a['q']}%"
         students = db.select(Student.id).where(db.or_(
@@ -125,7 +129,7 @@ def reopen(data, project_id):
 def set_mentors(data, project_id):
     user = current_user()
     project = ensure_project_access(user, project_id)
-    project_service.set_project_mentors(project, data["mentor_ids"], user, data.get("reason"))
+    project_service.set_project_mentors(project, data["mentor_ids"], user, data.get("reason"), data.get("srs_required"))
     audit(user.id, "project.mentors", "project", project.id, {"mentor_ids": data["mentor_ids"], "reason": data.get("reason")})
     db.session.commit()
     return ok(project_to_dict(project, True, user.role_name))
@@ -180,8 +184,11 @@ def delete_project(project_id):
 def settings(data, project_id):
     user = current_user()
     project = ensure_project_access(user, project_id)
-    project.mentor_can_edit_board = data["mentor_can_edit_board"]
-    lifecycle.log_activity(project.id, user.id, "settings.mentor_board_edit", {"enabled": data["mentor_can_edit_board"]})
+    if "mentor_can_edit_board" in data:
+        project.mentor_can_edit_board = data["mentor_can_edit_board"]
+        lifecycle.log_activity(project.id, user.id, "settings.mentor_board_edit", {"enabled": data["mentor_can_edit_board"]})
+    if "srs_required" in data:
+        srs_service.set_srs_required(project, data["srs_required"], user)
     audit(user.id, "project.settings", "project", project.id, data)
     db.session.commit()
     return ok(project_to_dict(project, True, user.role_name))

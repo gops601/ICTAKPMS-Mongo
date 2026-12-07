@@ -38,7 +38,7 @@ export default function BatchForm() {
   const [ous, setOus] = useState([])
   const [domains, setDomains] = useState([])
   const [fields, setFields] = useState([])
-  const [form, setForm] = useState({ code: '', name: '', ou_id: '', domain_id: '', subdomain_id: '', mode: '', start_date: '', end_date: '', details: {} })
+  const [form, setForm] = useState({ code: '', name: '', ou_id: '', domain_id: '', subdomain_id: '', kind: 'project', mode: '', start_date: '', end_date: '', details: {} })
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -53,7 +53,7 @@ export default function BatchForm() {
         setOus(o); setDomains(d)
         if (editing) {
           const b = await batchService.get(id)
-          setForm({ code: b.code, name: b.name, ou_id: b.ou.id, domain_id: b.domain?.id || '', subdomain_id: b.subdomain?.id || '', mode: b.mode || 'online', start_date: b.project_start_date || '', end_date: b.project_end_date || '', details: b.details })
+          setForm({ code: b.code, name: b.name, ou_id: b.ou.id, domain_id: b.domain?.id || '', subdomain_id: b.subdomain?.id || '', kind: b.kind || 'project', mode: b.mode || 'online', start_date: b.project_start_date || '', end_date: b.project_end_date || '', details: b.details })
         }
       } catch (e) { setError(errorMessage(e)) } finally { setLoading(false) }
     })()
@@ -71,7 +71,7 @@ export default function BatchForm() {
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setError(''); setErrs({})
     const body = {
-      name: form.name, domain_id: Number(form.domain_id), subdomain_id: form.subdomain_id ? Number(form.subdomain_id) : null, mode: form.mode,
+      name: form.name, domain_id: Number(form.domain_id), subdomain_id: form.subdomain_id ? Number(form.subdomain_id) : null, mode: form.mode, kind: form.kind,
       start_date: form.start_date || null, end_date: form.end_date || null,
       details: Object.fromEntries(fields.map((f) => [f.field_key, form.details[f.field_key] ?? ''])),
     }
@@ -136,6 +136,15 @@ export default function BatchForm() {
           <div>
             <label htmlFor="domid" className="label">Domain ID</label>
             <input id="domid" className="input bg-slate-50" readOnly value={form.domain_id} placeholder="Filled in from the domain" />
+          </div>
+          <div>
+            <label htmlFor="kind" className="label">Batch type *</label>
+            <select id="kind" className="input" required value={form.kind} onChange={set('kind')}>
+              <option value="project">Project</option>
+              <option value="internship">Internship</option>
+            </select>
+            {err('kind')}
+            <p className="mt-1 text-xs text-slate-500">An internship batch can only have external mentors (from outside ICT), and its SRS is optional by default.</p>
           </div>
           <div>
             <label htmlFor="mode" className="label">Batch mode *</label>

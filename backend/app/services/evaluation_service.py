@@ -89,7 +89,8 @@ def week_gate(project, week_no, sequential=True):
     if project.stage == "completed":
         return "This project is completed. Reopen it before changing evaluations."
     if week_no == 1 and order < lifecycle.ORDER["srs_approved"]:
-        return "Review 1 opens once the SRS is approved."
+        return ("Review 1 opens once implementation starts." if not lifecycle.srs_required(project)
+                else "Review 1 opens once the SRS is approved.")
     if week_no > 1 and order < lifecycle.ORDER["implementation"]:
         return f"Weeks 2–{project_weeks(project)} can be evaluated once implementation has started (SRS approved)."
     if week_no > 1 and sequential:
