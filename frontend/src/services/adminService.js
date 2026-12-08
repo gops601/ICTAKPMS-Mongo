@@ -206,6 +206,8 @@ export const projectService = {
   remove: (id) => api.delete(`/projects/${id}`).then(d),
   setSrsRequired: (id, srs_required) => api.patch(`/projects/${id}/settings`, { srs_required }).then(d),
   setBoardPermission: (id, mentor_can_edit_board) => api.patch(`/projects/${id}/settings`, { mentor_can_edit_board }).then(d),
+  setDates: (id, start_date, target_end_date) => api.patch(`/projects/${id}/dates`, { start_date, target_end_date }).then(d),
+  unallocate: (id, student_id) => api.post(`/projects/${id}/unallocate`, student_id ? { student_id } : {}).then(d),
   reassignProblem: (id, problem_statement_id) => api.post(`/projects/${id}/reassign-problem`, { problem_statement_id }).then(d),
 }
 
@@ -248,6 +250,11 @@ export const srsService = {
 export const githubService = {
   get: (projectId) => api.get(`/github/projects/${projectId}`).then(d),
   set: (projectId, url, description) => api.put(`/github/projects/${projectId}`, { url, description }).then(d),
+}
+
+export const codeQualityService = {
+  status: () => api.get('/code-quality').then(d),
+  ssoLink: () => api.post('/code-quality/sso').then(d),
 }
 
 export const scrumService = {

@@ -29,6 +29,11 @@ class Config:
     RESET_TOKEN_MINUTES = int(os.getenv("RESET_TOKEN_MINUTES", "30"))
     FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
 
+    # Code Quality portal: students are signed in to it with a short-lived token signed with this shared secret.
+    CODEQUALITY_URL = os.getenv("CODEQUALITY_URL", "").rstrip("/")      # its backend, as reached from the student's browser
+    CODEQUALITY_SSO_SECRET = os.getenv("CODEQUALITY_SSO_SECRET", "")
+    CODEQUALITY_SSO_SECONDS = int(os.getenv("CODEQUALITY_SSO_SECONDS", "120"))
+
     API_TITLE = "ICTAK API"
     API_VERSION = "v1"
     OPENAPI_VERSION = "3.0.3"

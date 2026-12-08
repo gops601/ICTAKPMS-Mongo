@@ -182,14 +182,14 @@ def test_lead_dashboard_is_scoped_to_their_domain(client, world):
 def test_mentor_dashboard(client, world):
     d = dash(client, world, "m1")
     c = d["counts"]
-    assert c["assigned_batches"] == 1 and c["students"] == 3 and c["active_projects"] == 2
+    assert c["assigned_batches"] == 1 and c["students"] == 4 and c["active_projects"] == 2
     assert c["srs_pending_approval"] == 1 and c["srs_approved"] == 2 and c["reviews_completed"] == 6
-    assert c["reviews_pending"] == 3                                       # p1 weeks 3-4 + p2 week 1
+    assert c["reviews_pending"] == 1                                       # weeks open one after another: only p1 week 3 can be evaluated now
     assert c["needs_attention"] == 2 and c["nearing_completion"] == 0
     assert [q["title"] for q in d["srs_queue"]] == ["Beta"]
     reasons = {a["title"]: a["reasons"] for a in d["students_requiring_attention"]}
     assert reasons["Beta"] == ["SRS waiting for your review"] and "overdue" in reasons["Alpha"][0]
-    assert {r["week_no"] for r in d["review_queue"]} == {1, 3, 4} and len(d["review_queue"]) == 3
+    assert {r["week_no"] for r in d["review_queue"]} == {3} and len(d["review_queue"]) == 1      # weeks open one after another
     assert d["scrum"]["total"] == 2
     # a mentor of another batch sees none of this
     other = dash(client, world, "m3")["counts"]
@@ -301,8 +301,8 @@ def test_student_report_includes_unallocated_and_respects_scope_and_filters(clie
 def test_mentor_report(client, world):
     ms = {r["mentor"]: r for r in rows(rep(client, world, "admin", "mentor"))}
     m = ms["Mia One"]
-    assert (m["projects"], m["batches"], m["completed"], m["reviews_submitted"], m["reviews_pending"]) == (3, 1, 1, 6, 3)
-    assert m["review_completion_pct"] == 66.7 and m["delayed"] == 1 and m["avg_score_given_pct"] is not None
+    assert (m["projects"], m["batches"], m["completed"], m["reviews_submitted"], m["reviews_pending"]) == (3, 1, 1, 6, 1)
+    assert m["review_completion_pct"] == 85.7 and m["delayed"] == 1 and m["avg_score_given_pct"] is not None
     assert ms["Max Three"]["reviews_overdue"] == 2                    # due dates: 2 weeks ago, 1 week ago, today (not yet overdue), future
     assert set(r["mentor"] for r in rows(rep(client, world, "la", "mentor"))) == {"Mia One"}
 

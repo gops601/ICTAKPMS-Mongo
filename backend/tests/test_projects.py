@@ -121,11 +121,12 @@ def test_removing_mentor_clears_project_override(client, world):
 def test_mentor_list_scoped_for_lead_with_workload(client, world):
     assign(client, world, world["m1"])
     allocate(client, world, [0, 1])
-    ms = {m["email"]: m for m in client.get("/api/mentors", headers=world["H"]["la"]).get_json()["data"]}
+    # domain leads are mentors of their own domains and are listed too; they are left out of this check
+    ms = {m["email"]: m for m in client.get("/api/mentors", headers=world["H"]["la"]).get_json()["data"] if not m["is_domain_lead"]}
     assert set(ms) == {"m1@x.com", "m2@x.com"}                      # AIML mentor + domain-less mentor, not IOT's
     assert ms["m1@x.com"]["batch_count"] == 1 and ms["m1@x.com"]["project_count"] == 2
     assert ms["m2@x.com"]["project_count"] == 0
-    assert len(client.get("/api/mentors", headers=world["H"]["admin"]).get_json()["data"]) == 3
+    assert len([m for m in client.get("/api/mentors", headers=world["H"]["admin"]).get_json()["data"] if not m["is_domain_lead"]]) == 3
 
 
 # ---------------------------------------------------------------------- allocation

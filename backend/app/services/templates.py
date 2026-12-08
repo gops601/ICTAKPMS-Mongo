@@ -6,11 +6,16 @@ from openpyxl import Workbook
 from app.services.import_service import get_importer
 
 
-def build_template(import_type, ou, fmt):
+def build_template(import_type, ou, fmt, batch=None):
     cols = get_importer(import_type).columns(ou)
     headers = [c["header"] for c in cols]
+    prefill = _batch_prefill(batch) if import_type == "problem_statements" and batch is not None else None
     if fmt == "csv":
-        return (",".join(f'"{h}"' for h in headers) + "\n").encode("utf-8-sig"), "text/csv"
+        text = ",".join(f'"{h}"' for h in headers) + "\n"
+        if prefill:
+            row = ",".join(f'"{prefill.get(c["key"], "")}"' for c in cols)
+            text += (row + "\n") * PS_PREFILL_ROWS
+        return text.encode("utf-8-sig"), "text/csv"
 
     wb = Workbook()
     ws = wb.active
@@ -20,6 +25,8 @@ def build_template(import_type, ou, fmt):
         ws.column_dimensions[ws.cell(row=1, column=i).column_letter].width = max(16, len(h) + 4)
     if import_type == "batches":
         _batch_dropdowns(wb, ws, cols)
+    if import_type == "problem_statements":
+        _ps_domain_help(wb, ws, cols, prefill)
     guide = wb.create_sheet("Instructions")
     guide.append(["Column", "Required", "Notes"])
     for c in cols:
@@ -97,3 +104,45 @@ def _batch_dropdowns(wb, ws, cols):
     dv_mode.add(f"{get_column_letter(idx['mode'])}2:{get_column_letter(idx['mode'])}{last_row}")
     for r in range(2, last_row + 1):
         ws[f"{did}{r}"] = f'=IF({dom}{r}="","",IFERROR(INDEX(Lists!$B$2:$B${n},MATCH({dom}{r},Lists!$A$2:$A${n},0)),""))'
+
+
+PS_PREFILL_ROWS = 200
+
+
+def _batch_prefill(batch):
+    """Domain Code and Subdomain of the batch the shelf entries are being prepared for."""
+    out = {"domain": batch.domain.code if batch.domain else ""}
+    out["subdomain"] = batch.subdomain.name if getattr(batch, "subdomain", None) else ""
+    return out
+
+
+def _ps_domain_help(wb, ws, cols, prefill):
+    """Project Shelf template. For a batch: Domain Code / Subdomain are filled in on every row. Otherwise a reference
+    sheet lists every domain code with its subdomain names, and both columns get dropdowns."""
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.datavalidation import DataValidation
+    from app.extensions import db
+    from app.models import Domain, Subdomain
+
+    idx = {c["key"]: i + 1 for i, c in enumerate(cols)}
+    dom_col, sub_col = get_column_letter(idx["domain"]), get_column_letter(idx["subdomain"])
+    if prefill:
+        for r in range(2, PS_PREFILL_ROWS + 2):
+            ws[f"{dom_col}{r}"] = prefill["domain"]
+            ws[f"{sub_col}{r}"] = prefill["subdomain"] or None
+        return
+    domains = db.session.query(Domain).filter_by(is_active=True).order_by(Domain.name).all()
+    ref = wb.create_sheet("Domains & Subdomains")
+    ref.append(["Domain Code", "Domain Name", "Subdomain Name"])
+    for c in "ABC":
+        ref.column_dimensions[c].width = 32
+    for d in domains:
+        subs = db.session.query(Subdomain).filter_by(domain_id=d.id, is_active=True).order_by(Subdomain.name).all()
+        if not subs:
+            ref.append([d.code, d.name, "(none)"])
+        for s in subs:
+            ref.append([d.code, d.name, s.name])
+    if domains:
+        dv = DataValidation(type="list", formula1=f"='Domains & Subdomains'!$A$2:$A${ref.max_row}", allow_blank=True)
+        ws.add_data_validation(dv)
+        dv.add(f"{dom_col}2:{dom_col}{PS_PREFILL_ROWS + 1}")

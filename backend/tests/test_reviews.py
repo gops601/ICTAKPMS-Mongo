@@ -231,13 +231,14 @@ def test_project_override_mentor_takes_over_evaluation(client, world):
 # ----------------------------------------------------------------------- stage gate
 def test_week_gating_by_project_stage(client, world):
     early, fresh = world["early"], world["fresh"]
-    assert put(client, world, "m1", rid(early, 1), **full()).status_code == 200              # SRS phase: week 1 fine
+    r = put(client, world, "m1", rid(early, 1), **full())
+    assert r.status_code == 409 and "SRS is approved" in r.get_json()["message"]            # week 1 opens once the SRS is approved
     for w in (2, 3, 4):
         r = put(client, world, "m1", rid(early, w), **full())
         assert r.status_code == 409 and "implementation has started" in r.get_json()["message"]
     for w in (1, 2):
         assert put(client, world, "m1", rid(fresh, w), **full()).status_code == 409           # not started at all
-    assert "SRS preparation" in put(client, world, "m1", rid(fresh, 1), **full()).get_json()["message"]
+    assert "SRS is approved" in put(client, world, "m1", rid(fresh, 1), **full()).get_json()["message"]
     world["main"].stage = "completed"
     db.session.commit()
     r = put(client, world, "m1", rid(world["main"], 1), **full())
@@ -267,7 +268,7 @@ def test_reopen_is_controlled_snapshotted_and_audited(client, world):
     # hidden from the student while under revision, who is told
     s = client.get(f"/api/reviews/{rv}", headers=world["H"]["s1"]).get_json()["data"]
     assert s["visible"] is False and s["status_label"] == "Under revision"
-    assert db.session.query(Notification).filter_by(user_id=world["s1u"].id, type="review_reopened").count() == 1
+    assert db.session.query(Notification).filter_by(user_id=world["s1u"].id, type="review_reopened").count() == 0   # a mentor reopening their own review alerts the Domain Lead only
     # previous state is preserved verbatim
     rev = db.session.query(EvaluationRevision).one()
     assert rev.reason == "Scores were mis-keyed" and rev.snapshot["summary"]["percentage"] == 84.0 and len(rev.snapshot["criteria"]) == 4
@@ -439,14 +440,14 @@ def test_apply_template_to_review(client, world):
 def test_evaluation_queue_scoped_and_filtered(client, world):
     q = lambda who, qs="": client.get(f"/api/reviews/queue{qs}", headers=world["H"][who]).get_json()  # noqa: E731
     d = q("m1")
-    assert d["meta"]["total"] == 5                                    # main weeks 1-4 + early week 1; 'fresh' is not evaluable
-    assert {(i["project"]["title"], i["week_no"]) for i in d["data"]} >= {("Project main", 1), ("Project early", 1)}
-    assert q("la")["meta"]["total"] == 5 and q("admin")["meta"]["total"] == 5
+    assert d["meta"]["total"] == 4                                    # main weeks 1-4; 'early' (SRS not approved) and 'fresh' are not evaluable
+    assert {(i["project"]["title"], i["week_no"]) for i in d["data"]} >= {("Project main", 1)}
+    assert q("la")["meta"]["total"] == 4 and q("admin")["meta"]["total"] == 4
     assert q("m2")["meta"]["total"] == 0 and q("lb")["meta"]["total"] == 0
     assert q("m1", "?week=2")["meta"]["total"] == 1
     submit(client, world, "m1", rid(world["main"], 1), **full())
     put(client, world, "m1", rid(world["main"], 2), **full())
-    assert q("m1")["meta"]["total"] == 4                              # submitted ones leave the queue
+    assert q("m1")["meta"]["total"] == 3                              # submitted ones leave the queue
     assert q("m1", "?status=draft")["meta"]["total"] == 1
     r = db.session.get(ProjectReview, rid(world["main"], 3))
     from datetime import date, timedelta

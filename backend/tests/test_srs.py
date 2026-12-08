@@ -403,7 +403,7 @@ def test_srs_required_by_default_and_cannot_be_skipped(client, world):
     d = client.get(f"/api/projects/{p.id}", headers=world["H"]["s1"]).get_json()["data"]
     assert d["srs_required"] is True
     r = client.post(f"/api/projects/{p.id}/transition", headers=world["H"]["s1"], json={"to": "implementation"})
-    assert r.status_code == 409 and "SRS must be approved" in r.get_json()["error"]["message"]
+    assert r.status_code == 409 and "SRS must be approved" in r.get_json()["message"]
     assert all(a["to"] != "implementation" for a in d.get("available_actions", []))
 
 

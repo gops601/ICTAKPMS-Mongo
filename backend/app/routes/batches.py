@@ -112,18 +112,21 @@ def update_batch(data, batch_id):
     if batch.domain_id != old_domain:
         _notify_leads(batch)
         _sync_domain(batch)
+    if "start_date" in data or "end_date" in data:
+        project_service.sync_batch_dates(batch, current_user())   # running projects follow the batch's new window
     db.session.commit()
     return ok(batch_to_dict(batch, org_service.batch_student_count(batch.id)))
 
 
 @bp.put("/<int:batch_id>/project-dates")
-@bp.doc(security=SEC, description="Domain lead (or admin) sets when projects in this batch start and end.")
+@bp.doc(security=SEC, description="Domain lead, admin or a mentor of the batch sets when projects in this batch start and end.")
 @bp.arguments(ProjectDatesSchema)
-@roles_required("admin", "domain_lead")
+@roles_required("admin", "domain_lead", "mentor")
 def set_project_dates(data, batch_id):
     user = current_user()
     batch = org_service.set_project_dates(ensure_batch_access(user, batch_id), data["project_start_date"],
                                           data["project_end_date"])
+    synced = project_service.sync_batch_dates(batch, user)
     audit(user.id, "batch.project_dates", "batch", batch.id, data)
     db.session.commit()
     return ok(batch_to_dict(batch, org_service.batch_student_count(batch.id)), "Project dates saved")

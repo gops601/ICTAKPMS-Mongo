@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Download, FileUp } from 'lucide-react'
-import { downloadFile, importService, ouService } from '../services/adminService'
+import { batchService, downloadFile, importService, ouService } from '../services/adminService'
 import { downloadCredentials } from '../utils/credentials'
 import { errorMessage } from '../services/api'
 import PageHeader from './PageHeader'
@@ -25,6 +25,8 @@ export default function ImportWizard({ type, title, subtitle, embedded = false }
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirmPartial, setConfirmPartial] = useState(false)
+  const [batches, setBatches] = useState([])
+  const [batchId, setBatchId] = useState('')   // Project Shelf template: prefill this batch's domain and subdomain
 
   useEffect(() => {
     // Preselect the first OU so the template buttons are usable straight away.
@@ -33,6 +35,11 @@ export default function ImportWizard({ type, title, subtitle, embedded = false }
       .catch((e) => setError(errorMessage(e)))
     return undefined
   }, [needsOu])
+
+  useEffect(() => {
+    if (type !== 'problem_statements') return
+    batchService.list({ per_page: 100 }).then((r) => { const list = r?.items ?? r; setBatches(Array.isArray(list) ? list : []) }).catch(() => {})
+  }, [type])
 
   const reset = () => { setJob(null); setResult(null); setFile(null); setError('') }
 
@@ -48,7 +55,7 @@ export default function ImportWizard({ type, title, subtitle, embedded = false }
     setError('')
     try {
       if (needsOu) await downloadFile(`/ous/${ouId}/template`, { type, format }, `${type}_template.${format}`)
-      else await downloadFile('/problem-statements/template', { format }, `${type}_template.${format}`)
+      else await downloadFile('/problem-statements/template', { format, ...(batchId ? { batch_id: batchId } : {}) }, `${type}_template.${format}`)
     }
     catch (e) { setError(errorMessage(e, 'Download failed')) }
   }
@@ -112,6 +119,16 @@ export default function ImportWizard({ type, title, subtitle, embedded = false }
               <select id="imp-ou" className="input" value={ouId} onChange={(e) => { setOuId(e.target.value); setJob(null) }}>
                 <option value="">Select OU…</option>{ous.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
               </select>
+            </div>
+          )}
+          {type === 'problem_statements' && (
+            <div>
+              <label htmlFor="imp-batch" className="label">Prefill for a batch (optional)</label>
+              <select id="imp-batch" className="input" value={batchId} onChange={(e) => setBatchId(e.target.value)}>
+                <option value="">No batch – list all domain codes and subdomains</option>
+                {batches.map((b) => <option key={b.id} value={b.id}>{b.code} – {b.name}</option>)}
+              </select>
+              <p className="mt-1 text-xs text-slate-500">With a batch, Domain Code and Subdomain are filled in for you. Otherwise the Excel file has a "Domains &amp; Subdomains" sheet to look them up.</p>
             </div>
           )}
           <div>

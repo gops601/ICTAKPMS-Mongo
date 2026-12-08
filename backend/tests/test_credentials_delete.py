@@ -139,12 +139,12 @@ def make_batch(code="DB1"):
     return b
 
 
-def test_delete_empty_batch_is_admin_only_and_audited(client, world):
+def test_delete_empty_batch_is_for_its_lead_or_admin_and_audited(client, world):
     b = make_batch()
-    for who in ("lead", "mentor", "student"):
+    for who in ("mentor", "student"):
         assert client.delete(f"/api/batches/{b.id}", headers=world["H"][who]).status_code == 403
     bid = b.id
-    assert client.delete(f"/api/batches/{bid}", headers=world["H"]["admin"]).status_code == 200
+    assert client.delete(f"/api/batches/{bid}", headers=world["H"]["lead"]).status_code == 200   # the domain lead of the batch's domain
     assert db.session.get(Batch, bid) is None
     assert db.session.query(AuditLog).filter_by(action="batch.delete", entity_id=bid).count() == 1
     assert client.delete(f"/api/batches/{bid}", headers=world["H"]["admin"]).status_code == 404

@@ -106,7 +106,8 @@ def _stage_distribution(projects):
 
 def _srs_distribution(projects):
     c = Counter(srs_status_of(p.stage, lifecycle.srs_required(p)) for p in projects)
-    return [{"status": s, "label": SRS_LABELS[s], "count": c.get(s, 0)} for s in SRS_STATUS_ORDER]
+    # "not required" only appears once some project in scope has an optional SRS
+    return [{"status": s, "label": SRS_LABELS[s], "count": c.get(s, 0)} for s in SRS_STATUS_ORDER if s != "not_required" or c.get(s)]
 
 
 def _scrum_totals(projects, metrics):

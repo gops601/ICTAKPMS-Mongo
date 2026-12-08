@@ -209,6 +209,86 @@ def reassign_problem(project, ps_id, actor):
     return project
 
 
+def set_project_dates(project, start_raw, end_raw, actor, notify_people=True):
+    """Single place project dates change. Keeps the project, its review schedule (due dates move with the start date,
+    keeping any individual extensions) and everything derived from them (SRS/first-week due, delay, reports) in step."""
+    start = parse_date(start_raw) if start_raw else project.start_date
+    end = parse_date(end_raw) if end_raw else project.target_end_date
+    errors = {}
+    if start_raw and not start:
+        errors["start_date"] = "A valid start date (YYYY-MM-DD) is required"
+    if end_raw and not end:
+        errors["target_end_date"] = "A valid end date (YYYY-MM-DD) is required"
+    if not errors and start and end and end <= start:
+        errors["target_end_date"] = "The end date must be after the start date"
+    if errors:
+        raise AppError("Validation failed", 422, errors)
+    if project.stage == "completed":
+        raise AppError("Dates of a completed project cannot be changed; reopen it first", 409)
+    old_start, old_end = project.start_date, project.target_end_date
+    if (start, end) == (old_start, old_end):
+        return project
+    shift = (start - old_start) if (start and old_start) else None
+    if shift:
+        from app.models import ProjectReview
+        for r in db.session.query(ProjectReview).filter_by(project_id=project.id).all():
+            if r.due_date and r.status != "submitted":
+                r.due_date = r.due_date + shift
+    project.start_date, project.target_end_date = start, end
+    lifecycle.log_activity(project.id, actor.id if actor else None, "dates.changed", {
+        "start_date": [str(old_start), str(start)], "target_end_date": [str(old_end), str(end)]})
+    db.session.flush()
+    if notify_people:
+        notify(member_user_ids(project) | mentor_user_ids(project) | domain_lead_user_ids(project.batch.domain_id),
+               "project_dates_changed", "Project dates changed",
+               f"“{project.title}” now runs {start:%d %b %Y} to {end:%d %b %Y}." if start and end else f"Dates of “{project.title}” changed.",
+               f"/projects/{project.id}")
+    return project
+
+
+def sync_batch_dates(batch, actor):
+    """The batch's project window changed: apply it to every project of the batch that is still running."""
+    from app.models import Project
+    start, end = batch.effective_project_start, batch.effective_project_end
+    n = 0
+    for p in db.session.query(Project).filter_by(batch_id=batch.id).all():
+        if p.stage == "completed":
+            continue
+        if start and end and end > start and (p.start_date, p.target_end_date) != (start, end):
+            set_project_dates(p, start.isoformat(), end.isoformat(), actor)   # notifies the team, mentors and lead
+            n += 1
+    return n
+
+
+def unallocate(project, actor, student_id=None):
+    """Take a student (or the whole project) back off an allocation. The Project Shelf entry is left untouched, so it
+    can be allocated again. Only before any SRS work: later stages hold reviews/boards worth keeping.
+
+    With student_id on a team project only that member leaves; otherwise the project record is removed."""
+    if project.stage not in ("allocated", "srs_preparation"):
+        raise AppError("Only projects that have not progressed past SRS preparation can be unallocated", 409)
+    members = list(project.members)
+    if student_id is not None:
+        member = next((m for m in members if m.student_id == student_id), None)
+        if not member:
+            raise NotFound("That student is not on this project")
+        if len(members) > 1:
+            user_ids = {member.student.user_id}
+            db.session.delete(member)
+            lifecycle.log_activity(project.id, actor.id, "member.unallocated", {"student_id": student_id})
+            db.session.flush()
+            notify(user_ids, "project_unallocated", "Project unallocated",
+                   f"You were removed from “{project.title}”. You can be allocated a project again.", "/student/project")
+            return project
+    user_ids = {m.student.user_id for m in members}
+    title = project.title
+    db.session.delete(project)
+    db.session.flush()
+    notify(user_ids, "project_unallocated", "Project unallocated",
+           f"“{title}” was unallocated. You can be allocated a project again.", "/student/project")
+    return None
+
+
 # -------------------------------------------------------------- mentor ops
 def _any_active_mentor(mentor_id):
     mentor = db.session.get(Mentor, mentor_id)

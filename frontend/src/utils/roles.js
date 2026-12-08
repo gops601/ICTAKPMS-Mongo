@@ -1,5 +1,5 @@
 import {
-  Bell, Briefcase, Building2, ClipboardCheck, FileCheck, FilePlus, FileSpreadsheet, FileText, FileUp, FolderKanban, Github, KanbanSquare, ListChecks, Star, BarChart3, CalendarClock, GraduationCap, KeyRound, Layers,
+  Bell, Briefcase, Building2, ClipboardCheck, FileCheck, FilePlus, FileSpreadsheet, FileText, FileUp, FolderKanban, Github, ShieldCheck, KanbanSquare, ListChecks, Star, BarChart3, CalendarClock, GraduationCap, KeyRound, Layers,
   LayoutDashboard, Network, Scale, Plug, Upload, UserCheck, UserCircle, UserCog, Users,
 } from 'lucide-react'
 
@@ -77,6 +77,7 @@ export const ROLE_MENU = {
     { to: '/student/proposal', label: 'My Project Proposal', icon: FilePlus },
     { to: '/student/srs', label: 'SRS Submission', icon: FileUp },
     { to: '/student/github', label: 'GitHub Repository', icon: Github },
+    { to: '/student/code-quality', label: 'Code Quality', icon: ShieldCheck },
     { to: '/student/scrum', label: 'Scrum Board', icon: KanbanSquare },
     { to: '/student/reviews', label: 'Weekly Reviews', icon: ListChecks },
     { to: '/student/rubrics', label: 'Evaluation Rubric', icon: Scale },

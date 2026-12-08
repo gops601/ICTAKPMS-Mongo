@@ -34,7 +34,7 @@ vi.mock('./services/adminService', async () => {
   return {
     ...actual,
     feedbackService: { list: vi.fn().mockResolvedValue([]), send: vi.fn() },
-    projectService: { list: vi.fn(), get: vi.fn(), timeline: vi.fn(), transition: vi.fn(), close: vi.fn(), reopen: vi.fn(), setMentor: vi.fn(), setMentors: vi.fn(), setBoardPermission: vi.fn(), reassignProblem: vi.fn(), allocate: vi.fn() },
+    projectService: { list: vi.fn(), get: vi.fn(), timeline: vi.fn(), transition: vi.fn(), close: vi.fn(), reopen: vi.fn(), setMentor: vi.fn(), setMentors: vi.fn(), setBoardPermission: vi.fn(), reassignProblem: vi.fn(), allocate: vi.fn(), setDates: vi.fn(), unallocate: vi.fn() },
     batchService: { get: vi.fn(), list: vi.fn() },
     batchMentorService: { list: vi.fn(), assign: vi.fn(), assignMany: vi.fn(), remove: vi.fn(), reassign: vi.fn() },
     studentService: { list: vi.fn() },
@@ -230,6 +230,44 @@ describe('project view', () => {
   })
 })
 
+describe('project dates', () => {
+  const renderDates = () =>
+    render(<MemoryRouter><ProjectView id="7" /></MemoryRouter>)
+  beforeEach(() => {
+    svc.projectService.get.mockResolvedValue(PROJECT)
+    svc.projectService.timeline.mockResolvedValue(TIMELINE)
+  })
+
+  it('lets a mentor change the start and target dates', async () => {
+    mockUser = { id: 4, name: 'Mia', role: 'mentor' }
+    svc.projectService.setDates.mockResolvedValue({})
+    renderDates()
+    await userEvent.click(await screen.findByRole('button', { name: /edit dates/i }))
+    const start = screen.getByLabelText(/^start date$/i)
+    await userEvent.clear(start); await userEvent.type(start, '2026-03-09')
+    const end = screen.getByLabelText(/target completion/i)
+    await userEvent.clear(end); await userEvent.type(end, '2026-04-06')
+    await userEvent.click(screen.getByRole('button', { name: /save dates/i }))
+    await waitFor(() => expect(svc.projectService.setDates).toHaveBeenCalledWith(7, '2026-03-09', '2026-04-06'))
+  })
+
+  it('shows the server error and keeps the dialog open when the dates are rejected', async () => {
+    mockUser = { id: 1, name: 'Lead', role: 'domain_lead' }
+    svc.projectService.setDates.mockRejectedValue({ response: { status: 422, data: { message: 'The end date must be after the start date' } } })
+    renderDates()
+    await userEvent.click(await screen.findByRole('button', { name: /edit dates/i }))
+    await userEvent.click(screen.getByRole('button', { name: /save dates/i }))
+    expect(await screen.findByText(/end date must be after/i)).toBeInTheDocument()
+  })
+
+  it('does not offer date editing to students', async () => {
+    mockUser = { id: 2, name: 'Stu', role: 'student' }
+    renderDates()
+    await screen.findByText('Smart Attendance')
+    expect(screen.queryByRole('button', { name: /edit dates/i })).not.toBeInTheDocument()
+  })
+})
+
 describe('allocation page', () => {
   const STUDENTS = [
     { id: 1, name: 'Asha K', registration_no: 'R1', project: null },
@@ -251,6 +289,30 @@ describe('allocation page', () => {
         </Routes>
       </MemoryRouter>,
     )
+
+  it('lets an admin reallocate (unallocate) a student, after confirming', async () => {
+    mockUser = { id: 1, name: 'Admin', role: 'admin' }
+    svc.projectService.unallocate.mockResolvedValue(null)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: /^reallocate$/i }))
+    await waitFor(() => expect(svc.projectService.unallocate).toHaveBeenCalledWith(5, 3))
+    await waitFor(() => expect(screen.queryByText(/already allocated: existing project/i)).not.toBeInTheDocument())
+    expect(screen.getByLabelText('Select Cara L')).not.toBeDisabled()
+  })
+
+  it('does nothing when the reallocate confirmation is declined, and hides it from mentors', async () => {
+    mockUser = { id: 1, name: 'Lead', role: 'domain_lead' }
+    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const first = renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: /^reallocate$/i }))
+    expect(svc.projectService.unallocate).not.toHaveBeenCalled()
+    first.unmount()
+    mockUser = { id: 4, name: 'Mia', role: 'mentor' }
+    renderPage()
+    await screen.findByLabelText('Select Cara L')
+    expect(screen.queryByRole('button', { name: /^reallocate$/i })).not.toBeInTheDocument()
+  })
 
   it('disables already-allocated students and validates before submitting', async () => {
     renderPage()

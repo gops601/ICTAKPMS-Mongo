@@ -2,7 +2,7 @@ from marshmallow import EXCLUDE, Schema, fields, validate
 
 from app.extensions import db
 from app.models import SrsReviewHistory
-from app.services import srs_service
+from app.services import lifecycle, srs_service
 
 
 class _Base(Schema):

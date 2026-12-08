@@ -41,7 +41,7 @@ def test_lead_and_mentor_dashboards_support_batch_filter_within_scope(client, wo
     assert dash(client, world, "la", f"?batch_id={b2}").status_code == 404                 # other domain's batch
     assert dash(client, world, "lb", f"?batch_id={b1}").status_code == 404
     mentor = dash(client, world, "m1", f"?batch_id={b1}").get_json()["data"]["counts"]
-    assert (mentor["assigned_batches"], mentor["students"], mentor["reviews_completed"]) == (1, 3, 6)
+    assert (mentor["assigned_batches"], mentor["students"], mentor["reviews_completed"]) == (1, 4, 6)   # every student of the batch
     assert dash(client, world, "m1", f"?batch_id={b2}").status_code == 404                 # not their batch
     assert dash(client, world, "m3", f"?batch_id={b2}").status_code == 200
 
@@ -54,7 +54,7 @@ def test_batch_filter_ignored_for_students_and_missing_batch_is_404(client, worl
 def test_reviews_queue_batch_filter(client, world):
     q = lambda qs="": client.get(f"/api/reviews/queue{qs}", headers=world["H"]["admin"]).get_json()["meta"]["total"]  # noqa: E731
     total, one, two = q(), q(f"?batch_id={batch_id('B1')}"), q(f"?batch_id={batch_id('B2')}")
-    assert one + two == total and one > 0 and two > 0
+    assert one + two == total and one > 0          # B2's reviews are all done, so nothing of it is left to evaluate
 
 
 def test_list_endpoints_filter_by_batch(client, world):
@@ -132,10 +132,13 @@ def test_issue_credentials_for_selected_students_only(client, batch_with_student
 
 def test_credentials_are_admin_only_audited_and_not_stored(client, batch_with_students, make_user):
     ctx = batch_with_students
-    for role in ("domain_lead", "mentor", "student"):
+    for role in ("mentor", "student"):
         make_user(role, f"{role}@x.com")
         h = ctx["login"](f"{role}@x.com")
         assert client.post("/api/students/credentials", headers=h, json={"batch_id": ctx["batch"].id}).status_code == 403
+    make_user("domain_lead", "lead@x.com")          # a domain lead may issue them, but only for batches of their own domain
+    h = ctx["login"]("lead@x.com")
+    assert client.post("/api/students/credentials", headers=h, json={"batch_id": ctx["batch"].id}).status_code == 404
     assert client.post("/api/students/credentials", json={"batch_id": ctx["batch"].id}).status_code == 401
     assert issue(client, ctx).status_code == 200
     log = db.session.query(AuditLog).filter_by(action="student.credentials_issued").one()
@@ -144,7 +147,7 @@ def test_credentials_are_admin_only_audited_and_not_stored(client, batch_with_st
 
 
 def test_credentials_validation(client, batch_with_students):
-    assert client.post("/api/students/credentials", headers=batch_with_students["H"], json={"batch_id": 9999}).status_code == 422
+    assert client.post("/api/students/credentials", headers=batch_with_students["H"], json={"batch_id": 9999}).status_code == 404
     assert client.post("/api/students/credentials", headers=batch_with_students["H"], json={}).status_code == 422
 
 

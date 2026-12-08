@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext'
 import MyProjectGate from '../../components/MyProjectGate'
 import SrsPanel from '../../components/SrsPanel'
 import GithubPanel from '../../components/GithubPanel'
+import CodeQualityButton from '../../components/CodeQualityButton'
 import PageHeader from '../../components/PageHeader'
 import DataTable from '../../components/DataTable'
 import Pagination from '../../components/Pagination'
@@ -45,6 +46,7 @@ export function StudentGithubPage() {
         <div className="max-w-3xl space-y-4">
           <PageHeader title="GitHub Repository" subtitle="Link your project repository for your mentor and Domain Lead." />
           <GithubPanel projectId={p.id} />
+          <CodeQualityButton />
         </div>
       )}
     </MyProjectGate>

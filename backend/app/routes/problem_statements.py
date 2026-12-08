@@ -118,7 +118,11 @@ def template():
     fmt = request.args.get("format", "xlsx")
     if fmt not in ("csv", "xlsx"):
         raise AppError("format must be csv or xlsx", 422)
-    content, mime = build_template("problem_statements", None, fmt)
+    batch = None
+    if request.args.get("batch_id", type=int):     # prefill the batch's Domain Code / Subdomain on every row
+        from app.permissions.scope import ensure_batch_access
+        batch = ensure_batch_access(current_user(), request.args.get("batch_id", type=int))
+    content, mime = build_template("problem_statements", None, fmt, batch=batch)
     return send_file(io.BytesIO(content), mimetype=mime, as_attachment=True,
                      download_name=f"problem_statements_template.{fmt}")
 

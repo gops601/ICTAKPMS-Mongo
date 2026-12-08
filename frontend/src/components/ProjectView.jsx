@@ -151,6 +151,9 @@ export default function ProjectView({ id }) {
             <div><dt className="text-slate-500">Difficulty</dt><dd className="capitalize">{project.problem_statement.difficulty}</dd></div>
             <div><dt className="text-slate-500">Start date</dt><dd>{fmtDate(project.start_date)}</dd></div>
             <div><dt className="text-slate-500">Target completion</dt><dd>{fmtDate(project.target_end_date)}</dd></div>
+            {canEditTeam && project.stage !== 'completed' && (
+              <div className="col-span-2"><button className="btn-secondary text-xs" onClick={() => { setForm({ start: project.start_date || '', end: project.target_end_date || '' }); setModalError(''); setModal('dates') }}>Edit dates</button></div>
+            )}
             {project.implementation_started_at && <div><dt className="text-slate-500">Implementation started</dt><dd>{fmtTime(project.implementation_started_at)}</dd></div>}
             {project.github_url && <div><dt className="text-slate-500">GitHub</dt><dd><a className="text-brand underline" href={project.github_url} target="_blank" rel="noreferrer">{project.github_url}</a></dd></div>}
           </dl>
@@ -268,6 +271,20 @@ export default function ProjectView({ id }) {
               </select></div>
             <div><label htmlFor="reopen-reason" className="label">Reason (required)</label>
               <textarea id="reopen-reason" className="input" rows={3} value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></div>
+          </div>
+        </Modal>
+      )}
+      {modal === 'dates' && (
+        <Modal title="Edit project dates" onClose={() => setModal(null)}
+          footer={<><button className="btn-secondary" onClick={() => setModal(null)}>Cancel</button>
+            <button className="btn-primary" disabled={busy || !form.start || !form.end} onClick={() => act(() => projectService.setDates(project.id, form.start, form.end))}>{busy ? 'Saving…' : 'Save dates'}</button></>}>
+          <div className="space-y-3">
+            <Alert>{modalError}</Alert>
+            <div><label htmlFor="pd-start" className="label">Start date</label>
+              <input id="pd-start" type="date" className="input" value={form.start || ''} onChange={(e) => setForm({ ...form, start: e.target.value })} /></div>
+            <div><label htmlFor="pd-end" className="label">Target completion</label>
+              <input id="pd-end" type="date" className="input" value={form.end || ''} onChange={(e) => setForm({ ...form, end: e.target.value })} /></div>
+            <p className="text-xs text-slate-500">Review due dates, reports and dashboards follow, and the team, mentors and domain lead are notified.</p>
           </div>
         </Modal>
       )}

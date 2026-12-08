@@ -187,7 +187,7 @@ export default function BatchDetail() {
           {(canManage || user.role === 'mentor') && batch.status === 'active' && <Link to={`${base}/batches/${batch.id}/allocate`} className="btn-primary"><Plus className="h-4 w-4" />Allocate projects</Link>}
         </>} />
       <Alert>{error}</Alert>
-      <ProjectDatesCard batch={batch} canManage={canManage} onSaved={(b) => setBatch((old) => ({ ...old, ...b }))} />
+      <ProjectDatesCard batch={batch} canManage={canManage || user.role === 'mentor'} onSaved={(b) => setBatch((old) => ({ ...old, ...b }))} />
       {Object.keys(batch.details).length > 0 && (
         <div className="card"><dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
           {Object.entries(batch.details).map(([k, v]) => <div key={k}><dt className="text-slate-500">{k.replace(/_/g, ' ')}</dt><dd className="font-medium">{v}</dd></div>)}

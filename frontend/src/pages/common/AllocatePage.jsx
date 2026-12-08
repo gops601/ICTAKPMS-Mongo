@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { batchMentorService, batchService, projectService, psService, studentService } from '../../services/adminService'
 import { errorMessage } from '../../services/api'
 import useBasePath from '../../hooks/useBasePath'
+import { useAuth } from '../../context/AuthContext'
 import PageHeader from '../../components/PageHeader'
 import Alert from '../../components/Alert'
 import Spinner from '../../components/Spinner'
@@ -11,6 +12,8 @@ import Spinner from '../../components/Spinner'
 export default function AllocatePage() {
   const { id } = useParams()
   const base = useBasePath()
+  const { user } = useAuth()
+  const canReallocate = ['admin', 'domain_lead'].includes(user?.role)
   const navigate = useNavigate()
   const [batch, setBatch] = useState(null)
   const [students, setStudents] = useState([])
@@ -42,6 +45,15 @@ export default function AllocatePage() {
   const toggle = (sid) => setSelected((cur) => { const n = new Set(cur); n.has(sid) ? n.delete(sid) : n.add(sid); return n })
   const academic = batch?.ou?.code === 'ACADEMIC'   // Academic OU projects are Add-on Courses, Summer Internships or Other
   const allSelected = free.length > 0 && selected.size === free.length
+
+  const reallocate = async (s) => {
+    if (!window.confirm(`Remove ${s.name} from "${s.project.title}"? The project stays on the Project Shelf and ${s.name} can be allocated again.`)) return
+    setError('')
+    try {
+      await projectService.unallocate(s.project.id, s.id)
+      setStudents((cur) => cur.map((x) => (x.id === s.id ? { ...x, project: null } : x)))
+    } catch (err) { setError(errorMessage(err)) }
+  }
 
   const submit = async (e) => {
     e.preventDefault()
@@ -120,6 +132,9 @@ export default function AllocatePage() {
                 <input type="checkbox" aria-label={`Select ${s.name}`} disabled={Boolean(s.project)} checked={selected.has(s.id)} onChange={() => toggle(s.id)} />
                 <span className="font-medium">{s.name}</span><span className="text-slate-500">{s.registration_no}</span>
                 {s.project && <span className="ml-auto text-xs text-slate-500">Already allocated: {s.project.title}</span>}
+                {s.project && canReallocate && ['allocated', 'srs_preparation'].includes(s.project.stage) && (
+                  <button type="button" className="btn-secondary text-xs" onClick={() => reallocate(s)}>Reallocate</button>
+                )}
               </li>
             ))}
           </ul>

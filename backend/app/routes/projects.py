@@ -5,7 +5,7 @@ from app.extensions import db
 from app.models import Batch, Mentor, Project, ProjectMentor, ProjectStudent, Student, User
 from app.permissions import current_user, login_required, roles_required
 from app.permissions.scope import ensure_batch_access, ensure_project_access, scoped_projects
-from app.schemas.project import (AllocationSchema, ProjectMembersSchema, ProjectMentorSchema, ProjectMentorsSchema, ProjectSettingsSchema, ReassignProblemSchema,
+from app.schemas.project import (AllocationSchema, ProjectMembersSchema, ProjectMentorSchema, ProjectScheduleSchema, ProjectMentorsSchema, ProjectSettingsSchema, ReassignProblemSchema,
                                  ReopenSchema, TransitionSchema, project_to_dict, timeline)
 from app.services import lifecycle, project_service, srs_service
 from app.services.metrics_service import project_metrics
@@ -192,6 +192,33 @@ def settings(data, project_id):
     audit(user.id, "project.settings", "project", project.id, data)
     db.session.commit()
     return ok(project_to_dict(project, True, user.role_name))
+
+
+@bp.patch("/projects/<int:project_id>/dates")
+@bp.doc(security=SEC, description="Admins, domain leads and the project's mentors change the start / target end date. "
+                                  "Review due dates, reports and notifications follow.")
+@bp.arguments(ProjectScheduleSchema)
+@roles_required(*MANAGERS, "mentor")
+def set_dates(data, project_id):
+    user = current_user()
+    project = ensure_project_access(user, project_id)
+    project_service.set_project_dates(project, data["start_date"], data["target_end_date"], user)
+    audit(user.id, "project.dates", "project", project.id, data)
+    db.session.commit()
+    return ok(project_to_dict(project, True, user.role_name), "Dates updated")
+
+
+@bp.post("/projects/<int:project_id>/unallocate")
+@bp.doc(security=SEC, description="Admins and domain leads. Removes the allocation (optionally one student, `student_id`); the Project Shelf entry stays. Only before SRS submission.")
+@roles_required(*MANAGERS)
+def unallocate(project_id):
+    user = current_user()
+    project = ensure_project_access(user, project_id)
+    student_id = (request.get_json(silent=True) or {}).get("student_id")
+    project_service.unallocate(project, user, student_id)
+    audit(user.id, "project.unallocate", "project", project_id, {"student_id": student_id})
+    db.session.commit()
+    return ok(None, "Unallocated")
 
 
 @bp.post("/projects/<int:project_id>/reassign-problem")

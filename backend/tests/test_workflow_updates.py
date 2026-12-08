@@ -180,12 +180,13 @@ def test_admin_reallocates_running_project_to_any_active_mentor(client, world):
 
 
 # ----------------------------------------------------------------- deletes of other entities
-def test_delete_project_is_admin_only_and_removes_its_records(client, world):
+def test_delete_project_is_for_leads_and_admins_and_removes_its_records(client, world):
     allocate(client, world, "la", ["s1"])
     pid = db.session.query(Project).one().id
-    for who in ("la", "m1", "s1"):
+    for who in ("m1", "s1"):
         assert client.delete(f"/api/projects/{pid}", headers=world["H"][who]).status_code == 403
-    assert client.delete(f"/api/projects/{pid}", headers=world["H"]["admin"]).status_code == 200
+    assert client.delete(f"/api/projects/{pid}", headers=world["H"]["la"]).status_code == 200       # the domain lead of the project's domain
+    assert client.delete(f"/api/projects/{pid}", headers=world["H"]["admin"]).status_code == 404    # already gone
     from app.models import ProjectReview, ScrumBoard
     assert db.session.query(Project).count() == 0 and db.session.query(ProjectReview).count() == 0
     assert db.session.query(ScrumBoard).count() == 0 and db.session.query(ProjectStudent).count() == 0

@@ -57,6 +57,11 @@ class ProjectSettingsSchema(_Base):
     srs_required = fields.Boolean()
 
 
+class ProjectScheduleSchema(_Base):
+    start_date = fields.String(allow_none=True, load_default=None)
+    target_end_date = fields.String(allow_none=True, load_default=None)
+
+
 class ReassignProblemSchema(_Base):
     problem_statement_id = fields.Integer(required=True)
 

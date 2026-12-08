@@ -114,8 +114,7 @@ def test_batch_validation_errors(client, admin):
     r = client.post("/api/batches", headers=admin, json=bad)
     errs = r.get_json()["errors"]
     assert r.status_code == 422
-    assert {"name", "end_date", "details.bogus", "details.university"} <= set(errs)
-    assert "code" not in errs  # the body above supplies a code
+    assert {"code", "name", "end_date", "details.bogus", "details.college", "details.programme"} <= set(errs)   # a blank code is refused too
     r = client.post("/api/batches", headers=admin, json=batch_body(code=""))
     assert r.status_code == 422 and "code" in r.get_json()["errors"]      # the batch ID is typed, never generated
 
@@ -159,7 +158,9 @@ def test_batch_list_scoped_by_role(client, admin, make_user, login):
     assert codes == [mine]
     other = db.session.query(Batch).filter_by(code=theirs).one().id
     assert client.get(f"/api/batches/{other}", headers=h).status_code == 404
-    assert client.post("/api/batches", headers=h, json=batch_body(code="X")).status_code == 403
+    # domain leads may create batches, but only in a domain they lead
+    assert client.post("/api/batches", headers=h, json=batch_body(code="X", domain_id=domain("IOT").id)).status_code == 404
+    assert client.post("/api/batches", headers=h, json=batch_body(code="X")).status_code == 201
 
 
 # ------------------------------------------------------------------------ Users/Staff

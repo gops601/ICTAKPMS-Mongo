@@ -39,6 +39,7 @@ import AllocatePage from './pages/common/AllocatePage'
 import MentorWorkload from './pages/common/MentorWorkload'
 import MyProject from './pages/student/MyProject'
 import MyProposal from './pages/student/MyProposal'
+import CodeQualityPage from './pages/student/CodeQualityPage'
 import ProposalApprovals from './pages/mentor/ProposalApprovals'
 import { SrsProjectPage, SrsQueuePage, StudentGithubPage, StudentSrsPage } from './pages/common/SrsPages'
 import { ScrumOverviewPage, ScrumProjectPage, StudentScrumPage } from './pages/common/ScrumPages'
@@ -153,6 +154,7 @@ export default function App() {
             <Route path="/student/reviews" element={<StudentReviewsPage />} />
             <Route path="/student/rubrics" element={<RubricsPage />} />
             <Route path="/student/github" element={<StudentGithubPage />} />
+            <Route path="/student/code-quality" element={<CodeQualityPage />} />
           </Route>
         </Route>
       </Route>

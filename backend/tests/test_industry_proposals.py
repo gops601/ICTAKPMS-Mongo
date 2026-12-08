@@ -66,7 +66,8 @@ def test_industry_mentor_saved_and_filterable(client, world):
     assert r.status_code == 201, r.get_json()
     ind = client.get("/api/mentors?mentor_type=industry", headers=H).get_json()["data"]
     assert len(ind) == 1 and ind[0]["company"] == "Acme" and ind[0]["experience_years"] == 12
-    assert len(client.get("/api/mentors?mentor_type=internal", headers=H).get_json()["data"]) == 2
+    internal = client.get("/api/mentors?mentor_type=internal", headers=H).get_json()["data"]
+    assert len([m for m in internal if not m["is_domain_lead"]]) == 2           # domain leads are mentors too and are left out here
 
 
 def test_internal_mentor_drops_industry_fields(client, world):
@@ -206,10 +207,10 @@ def test_lead_notified_on_batch_creation_and_sets_project_dates(client, world):
     good = client.put(f"/api/batches/{bid}/project-dates", headers=L,
                       json={"project_start_date": "2026-12-01", "project_end_date": "2027-02-01"})
     assert good.status_code == 200 and good.get_json()["data"]["project_end_date"] == "2027-02-01"
-    # mentors/students cannot set them
-    for who in ("m1", "s1"):
-        assert client.put(f"/api/batches/{bid}/project-dates", headers=world["H"][who],
-                          json={"project_start_date": "2026-12-01", "project_end_date": "2027-02-01"}).status_code == 403
+    body = {"project_start_date": "2026-12-01", "project_end_date": "2027-02-01"}
+    # students never; a mentor who is not on this batch cannot even see it (mentors of the batch can: see test_dates_unallocate_template)
+    assert client.put(f"/api/batches/{bid}/project-dates", headers=world["H"]["s1"], json=body).status_code == 403
+    assert client.put(f"/api/batches/{bid}/project-dates", headers=world["H"]["m1"], json=body).status_code == 404
 
 
 def test_dates_entered_at_batch_creation_are_the_project_dates(client, world):
