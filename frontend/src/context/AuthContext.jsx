@@ -41,3 +41,6 @@ export const useAuth = () => {
   if (!ctx) throw new Error('useAuth must be used inside AuthProvider')
   return ctx
 }
+
+/** Like useAuth, but returns null instead of throwing when rendered outside the provider. */
+export const useOptionalAuth = () => useContext(AuthContext)

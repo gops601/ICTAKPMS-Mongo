@@ -144,7 +144,7 @@ def allocate(batch, items, actor, mentor_id=None, start_date=None, project_type=
 def _create_projects(batch, planned, actor, mentor, start, end=None, project_type=None, srs_required=True):
     prefix = scoped_prefix(batch.ou.code, batch.mode)
     number = highest_scoped_number(prefix, Project.code)
-    weeks = weeks_for(batch.mode)
+    weeks = weeks_for(batch.mode, batch.kind)
     projects = [Project(code=f"{prefix}{number + i:04d}", batch_id=batch.id, problem_statement_id=ps.id,
                         mentor_id=mentor.id if mentor else None, title=ps.title, stage="allocated", start_date=start,
                         project_type=project_type, srs_required=bool(srs_required),

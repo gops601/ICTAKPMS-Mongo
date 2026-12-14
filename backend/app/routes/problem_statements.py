@@ -12,7 +12,7 @@ from app.schemas.problem import (ProblemStatementSchema, ProblemStatementUpdateS
 from app.services import file_service, problem_service
 from app.services.templates import build_template
 from app.utils.audit import audit
-from app.utils.errors import AppError, NotFound
+from app.utils.errors import AppError, Forbidden, NotFound
 from app.utils.files import file_download_response
 from app.utils.responses import ok
 
@@ -182,16 +182,30 @@ def _kind(kind):
 
 
 @bp.post("/<int:ps_id>/<kind>")
-@bp.doc(security=SEC, description="multipart/form-data: file or url (a link), description (optional). kind = datasets | documents")
-@roles_required(*MANAGERS)
+@bp.doc(security=SEC, description="multipart/form-data: file or url (a link), description (optional). kind = datasets | documents. "
+                                  "Documents: admins / domain leads. Datasets: any role that can view the statement (students: links only).")
+@roles_required(*MANAGERS, "mentor", "student")
 def upload_attachment(ps_id, kind):
     category, model, rel = _kind(kind)
-    ps = _editable(ps_id)
-    attachment = file_service.save_source(request.files.get("file"), request.form.get("url"), category, current_user().id)
-    link = model(problem_statement_id=ps.id, file_id=attachment.id,
-                 description=(request.form.get("description") or "").strip()[:255] or None)
+    user = current_user()
+    if user.role_name in MANAGERS:
+        ps = _editable(ps_id)
+    else:
+        if kind != "datasets":
+            raise Forbidden("Only the domain lead or an admin can add reference documents")
+        ps = _viewable(ps_id)
+        if user.role_name == "student" and not (request.form.get("url") or "").strip():
+            raise AppError("Students add datasets as a link", 422, {"url": "A link is required"})
+    attachment = file_service.save_source(request.files.get("file"), request.form.get("url"), category, user.id)
+    description = (request.form.get("description") or "").strip()[:255] or None
+    link = model(problem_statement_id=ps.id, file_id=attachment.id, description=description)
     db.session.add(link)
-    audit(current_user().id, f"problem_statement.{category}_upload", "problem_statement", ps.id,
+    if kind == "datasets":                       # keep the student proposal's own dataset list in step with the shelf
+        from app.models import ProposalDataset, StudentProposal
+        proposal = db.session.query(StudentProposal).filter_by(problem_statement_id=ps.id).first()
+        if proposal:
+            db.session.add(ProposalDataset(proposal_id=proposal.id, file_id=attachment.id, description=description))
+    audit(user.id, f"problem_statement.{category}_upload", "problem_statement", ps.id,
           {"file": attachment.original_name})
     db.session.commit()
     return ok(file_to_dict(link), "Link added" if attachment.external_url else "File uploaded", 201)

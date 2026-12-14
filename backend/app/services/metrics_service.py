@@ -17,13 +17,19 @@ WEEK_PHASES = {1: "SRS & datasets"}      # week 1 everywhere; every later week i
 MODE_LABELS = {"online": "Online", "offline": "Offline"}
 
 
-def weeks_for(mode):
+def weeks_for(mode, kind=None):
+    if kind == "internship":                 # internships run 4 weeks whether online or offline
+        return PROJECT_WEEKS
     return WEEKS_BY_MODE.get(mode or "online", PROJECT_WEEKS)
 
 
+def batch_weeks(batch):
+    return weeks_for(batch.mode, batch.kind) if batch else PROJECT_WEEKS
+
+
 def project_weeks(project):
-    """Length of this project's plan: 4 weeks for an online batch, 3 for an offline one."""
-    return weeks_for(project.batch.mode if project.batch else None)
+    """Length of this project's plan: 4 weeks for an online batch or any internship, 3 for an offline project batch."""
+    return batch_weeks(project.batch)
 
 
 def phase_for(week):
@@ -48,7 +54,7 @@ def project_metrics(projects, today=None):
     if not ids:
         return {}
     w = progress_weights()
-    modes = dict(db.session.query(Batch.id, Batch.mode).filter(Batch.id.in_({p.batch_id for p in projects})).all())   # one query for all
+    modes = {i: (m, k) for i, m, k in db.session.query(Batch.id, Batch.mode, Batch.kind).filter(Batch.id.in_({p.batch_id for p in projects})).all()}   # one query for all
 
     reviews = {i: [] for i in ids}
     for pid, week, status, due in (db.session.query(ProjectReview.project_id, ProjectReview.week_no, ProjectReview.status,
@@ -91,7 +97,7 @@ def project_metrics(projects, today=None):
             done += w["github"]
         if t["total"]:
             done += w["scrum"] * t["completed"] / t["total"]
-        done += w["reviews"] * submitted / weeks_for(modes.get(p.batch_id))
+        done += w["reviews"] * submitted / weeks_for(*modes.get(p.batch_id, (None, None)))
         if p.stage == "completed" or p.final_signed_off_by:
             done += w["final"]
 

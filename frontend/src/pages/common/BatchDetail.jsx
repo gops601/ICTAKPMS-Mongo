@@ -180,7 +180,7 @@ export default function BatchDetail() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={`${batch.code} – ${batch.name}`} subtitle={`${batch.kind === 'internship' ? 'Internship' : 'Project'} · ${batch.ou.name} · ${batch.domain?.name || 'No domain'} · ${batch.mode === 'offline' ? 'Offline (3 weeks)' : 'Online (4 weeks)'} · ${batch.student_count} students`}
+      <PageHeader title={`${batch.code} – ${batch.name}`} subtitle={`${batch.kind === 'internship' ? 'Internship' : 'Project'} · ${batch.ou.name} · ${batch.domain?.name || 'No domain'} · ${`${batch.mode === 'offline' ? 'Offline' : 'Online'} (${batch.total_weeks} weeks)`} · ${batch.student_count} students`}
         actions={<>
           <StatusBadge status={batch.status} />
           {canManage && <button className="btn-secondary" onClick={() => reportService.batchDetailed(batch.id).catch((e) => setError(errorMessage(e, 'Download failed')))}><Download className="h-4 w-4" />Detailed report</button>}

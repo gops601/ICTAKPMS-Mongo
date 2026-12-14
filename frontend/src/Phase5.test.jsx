@@ -81,6 +81,7 @@ describe('SRS panel – student', () => {
     await userEvent.upload(await screen.findByLabelText(/srs document/i), pdf)
     await userEvent.type(screen.getByLabelText(/description/i), 'First draft')
     await userEvent.click(screen.getByRole('button', { name: /submit srs/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /yes, submit/i }))
     await waitFor(() => expect(svc.srsService.submit).toHaveBeenCalledWith(7, pdf, 'First draft'))
     expect(await screen.findByText(/your mentor has been notified/i)).toBeInTheDocument()
     expect(screen.getByRole('listitem', { name: 'SRS version 1' })).toBeInTheDocument()
@@ -110,6 +111,7 @@ describe('SRS panel – student', () => {
     render(<SrsPanel projectId={7} />)
     await userEvent.upload(await screen.findByLabelText(/srs document/i), pdf)
     await userEvent.click(screen.getByRole('button', { name: /submit srs/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /yes, submit/i }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/does not match its \.pdf extension/)
   })
 

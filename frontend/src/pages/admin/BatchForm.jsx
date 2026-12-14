@@ -151,10 +151,10 @@ export default function BatchForm() {
             <select id="mode" className="input" required value={form.mode} onChange={set('mode')}>
               <option value="">Select online or offline…</option>
               <option value="online">Online – 4 weeks</option>
-              <option value="offline">Offline – 3 weeks</option>
+              <option value="offline">Offline – {form.kind === 'internship' ? 4 : 3} weeks</option>
             </select>
             {err('mode')}
-            <p className="mt-1 text-xs text-slate-500">Week 1 is SRS submission and datasets, then implementation: 2 weeks offline, 3 weeks online. It applies to every project and student of the batch.</p>
+            <p className="mt-1 text-xs text-slate-500">Week 1 is SRS submission and datasets, then implementation: 2 weeks offline, 3 weeks online (internships are always 4 weeks, online or offline). It applies to every project and student of the batch.</p>
           </div>
           <div>
             <label htmlFor="code" className="label">Batch ID *</label>

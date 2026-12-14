@@ -9,7 +9,7 @@
   still has other mentors.
 """
 from app.extensions import db
-from app.models import Batch, BatchMentor, Domain, DomainLead, Mentor, Role, User
+from app.models import Batch, BatchMentor, Domain, DomainLead, Mentor, Project, ProjectReview, Role, User
 from app.services import project_service
 from app.services.notification_service import domain_lead_user_ids, notify
 
@@ -118,6 +118,24 @@ def warn_admins_if_no_lead(domain_id, what):
     return True
 
 
+def backfill_internship_reviews():
+    """Internship batches run 4 weeks online or offline: add the missing weekly review rows to projects created
+    when offline internships were 3 weeks. Idempotent. Returns the number of reviews added."""
+    from datetime import timedelta
+    added = 0
+    ids = [r[0] for r in db.session.query(Batch.id).filter(Batch.kind == "internship").all()]
+    projects = db.session.query(Project).filter(Project.batch_id.in_(ids or [-1])).all()
+    for p in projects:
+        have = {r.week_no for r in db.session.query(ProjectReview.week_no).filter_by(project_id=p.id)}
+        for week in range(1, 5):
+            if week not in have and p.start_date:
+                db.session.add(ProjectReview(project_id=p.id, week_no=week, due_date=p.start_date + timedelta(weeks=week), status="pending"))
+                added += 1
+    if added:
+        db.session.flush()
+    return added
+
+
 def repair(actor):
     """Idempotent startup self-heal. Returns a report of what was fixed and what needs an administrator."""
     report = {"batches_given_mentors": [], "leads_without_domain": [], "domains_without_lead": [], "mentors_without_domain": []}
@@ -127,6 +145,7 @@ def repair(actor):
                 added = auto_assign_mentors(b, actor)
                 if added:
                     report["batches_given_mentors"].append((b.code, [m.user.email for m in added]))
+    report["internship_reviews_added"] = backfill_internship_reviews()
     leads = users_with_role("domain_lead").all()
     with_domain = {r[0] for r in db.session.query(DomainLead.user_id).all()}
     if actor is not None:                    # every domain lead is also a mentor: backfill leads created before that rule

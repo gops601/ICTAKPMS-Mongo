@@ -16,6 +16,7 @@ import FeedbackPanel from './FeedbackPanel'
 import ConfirmDialog from './ConfirmDialog'
 import ProjectMentorsModal from './ProjectMentorsModal'
 import ProjectTeamModal from './ProjectTeamModal'
+import ProjectBrief from './ProjectBrief'
 
 const STAGE_LABEL = {
   allocated: 'Project Allocated', srs_preparation: 'SRS Preparation', srs_submitted: 'SRS Submitted',
@@ -186,6 +187,8 @@ export default function ProjectView({ id }) {
           )}
         </div>
       </div>
+
+      <ProjectBrief psId={project.problem_statement.id} />
 
       <div className="card flex flex-wrap items-center justify-between gap-3" aria-label="SRS summary">
         <div>

@@ -5,6 +5,7 @@ import { errorMessage, fieldErrors } from '../services/api'
 import { useAuth } from '../context/AuthContext'
 import Alert from './Alert'
 import Spinner from './Spinner'
+import ConfirmDialog from './ConfirmDialog'
 import StatusBadge from './StatusBadge'
 import SourceToggle from './SourceToggle'
 
@@ -25,6 +26,7 @@ export default function SrsPanel({ projectId }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const [file, setFile] = useState(null)
   const [mode, setMode] = useState('file')
   const [link, setLink] = useState('')
@@ -48,12 +50,18 @@ export default function SrsPanel({ projectId }) {
     setError(''); setNotice('')
     const source = mode === 'link' ? link.trim() : file
     if (!source) return setError(mode === 'link' ? 'Paste the link to your SRS first.' : 'Choose a PDF or DOCX file first.')
+    setConfirming(true)
+  }
+
+  const doSubmit = async () => {
+    const source = mode === 'link' ? link.trim() : file
     setBusy(true)
     try {
       setData(await srsService.submit(projectId, source, description))
       setFile(null); setLink(''); setDescription(''); if (fileRef.current) fileRef.current.value = ''
-      setNotice('SRS submitted. Your mentor has been notified.')
-    } catch (err) { setError(errorMessage(err)) } finally { setBusy(false) }
+      setNotice('SRS successfully submitted. Your mentor has been notified.')
+      window.scrollTo?.({ top: 0, behavior: 'smooth' })
+    } catch (err) { setError(errorMessage(err)) } finally { setBusy(false); setConfirming(false) }
   }
 
   const decide = async (decision) => {
@@ -129,6 +137,11 @@ export default function SrsPanel({ projectId }) {
             </>
           )}
         </form>
+      )}
+
+      {confirming && (
+        <ConfirmDialog title="Submit SRS?" confirmLabel="Yes, submit" busy={busy} onConfirm={doSubmit} onCancel={() => setConfirming(false)}
+          message={`Submit ${mode === 'link' ? 'this link' : `“${file?.name}”`} as your SRS? Your mentor will be notified and will review it.`} />
       )}
 
       {reviewable && (

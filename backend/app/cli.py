@@ -96,6 +96,8 @@ def register_cli(app):
                            ("mentors_without_domain", "Mentor without a domain")):
             for item in report[key]:
                 click.echo(f"  WARNING {label}: {item}")
+        if report.get("internship_reviews_added"):
+            click.echo(f"  added {report['internship_reviews_added']} week-4 review(s) to internship projects")
         click.echo("Domain data in sync.")
 
     @app.cli.command("create-admin")

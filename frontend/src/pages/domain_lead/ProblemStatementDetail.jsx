@@ -9,6 +9,7 @@ import PageHeader from '../../components/PageHeader'
 import AttachmentPanel from '../../components/AttachmentPanel'
 import StatusBadge from '../../components/StatusBadge'
 import Alert from '../../components/Alert'
+import { useOptionalAuth } from '../../context/AuthContext'
 import Spinner from '../../components/Spinner'
 import ShelfReviewButtons from '../../components/ShelfReviewButtons'
 
@@ -24,6 +25,7 @@ const DIFF_TONE = { easy: 'green', medium: 'orange', hard: 'red' }
 export default function ProblemStatementDetail() {
   const { id } = useParams()
   const base = useBasePath()
+  const user = useOptionalAuth()?.user
   const [ps, setPs] = useState(null)
   const [error, setError] = useState('')
 
@@ -67,7 +69,7 @@ export default function ProblemStatementDetail() {
         </section>
       ))}
       <DataCollectionTable rows={ps.data_collection} />
-      <AttachmentPanel psId={ps.id} kind="datasets" title="Datasets" canEdit={false} items={ps.datasets} onChanged={load} />
+      <AttachmentPanel psId={ps.id} kind="datasets" title="Datasets" canEdit canDelete={ps.can_edit} linkOnly={user?.role === 'student'} items={ps.datasets} onChanged={load} />
       <AttachmentPanel psId={ps.id} kind="documents" title="Reference documents" canEdit={false} items={ps.documents} onChanged={load} />
     </div>
   )

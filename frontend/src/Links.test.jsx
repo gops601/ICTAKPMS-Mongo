@@ -27,6 +27,7 @@ describe('links instead of uploads', () => {
     await userEvent.click(await screen.findByRole('radio', { name: 'Add a link' }))
     await userEvent.type(screen.getByLabelText(/link to your srs/i), URL_)
     await userEvent.click(screen.getByRole('button', { name: /submit srs/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /yes, submit/i }))
     await waitFor(() => expect(api.post).toHaveBeenCalled())
     const form = api.post.mock.calls[0][1]
     expect([form.get('url'), form.get('file')]).toEqual([URL_, null])

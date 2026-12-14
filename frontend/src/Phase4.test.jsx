@@ -38,7 +38,7 @@ vi.mock('./services/adminService', async () => {
     batchService: { get: vi.fn(), list: vi.fn() },
     batchMentorService: { list: vi.fn(), assign: vi.fn(), assignMany: vi.fn(), remove: vi.fn(), reassign: vi.fn() },
     studentService: { list: vi.fn() },
-    psService: { list: vi.fn() },
+    psService: { list: vi.fn(), get: vi.fn().mockResolvedValue({ id: 3, ps_code: 'PS-1', title: 'Attendance', difficulty: 'easy', domain: { id: 1, name: 'AI' }, datasets: [], documents: [], can_edit: false }) },
     userService: { mentors: vi.fn() },
     notificationService: { list: vi.fn(), unreadCount: vi.fn(), markRead: vi.fn(), readAll: vi.fn() },
   }

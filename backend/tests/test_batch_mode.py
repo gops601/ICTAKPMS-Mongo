@@ -81,3 +81,9 @@ def test_an_offline_project_needs_only_three_reviews_to_finish(client, world):  
         r.status = "submitted"
     db.session.commit()
     assert lifecycle._guard(project, "final_evaluation") is None
+
+
+def test_internship_batches_are_four_weeks_online_or_offline(client, world):        # noqa: F811
+    d = create(client, world, mode="offline", kind="internship").get_json()["data"]
+    assert d["kind"] == "internship" and d["total_weeks"] == 4
+    assert create(client, world, mode="offline").get_json()["data"]["total_weeks"] == 3
